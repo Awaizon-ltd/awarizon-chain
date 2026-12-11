@@ -1,5 +1,5 @@
 import type { ApiPromise } from '@polkadot/api'
-import type { KeyringPair } from '@polkadot/keyring/types'
+import { createPqSigner, isPqKeypair, type PqKeypair } from '@awarizon/sdk'
 import { AwarizonError, parseChainError } from './errors'
 
 // RIZ has 12 decimals — pallets/awarizon-types/src/constants.rs
@@ -22,16 +22,18 @@ export interface InjectedSigner {
   update?: (id: number, status: any) => void
 }
 
-// A local KeyringPair (mnemonic wallet) or a browser-extension account —
-// same shape used everywhere a module needs to sign an extrinsic.
+// A local ML-DSA-65 key pair (see Wallet) or a browser-extension account —
+// same shape used everywhere a module needs to sign an extrinsic. An injected
+// signer must return a SCALE-encoded `PqSignature` (public key ‖ ML-DSA-65
+// signature, 5261 bytes); sr25519/ECDSA signatures are rejected by the chain.
 export type SigningSource =
-  | KeyringPair
+  | PqKeypair
   | { address: string; signer: InjectedSigner }
 
-export function isKeyringPair(
+export function isLocalKeypair(
   source: SigningSource
-): source is KeyringPair {
-  return typeof (source as KeyringPair).sign === 'function'
+): source is PqKeypair {
+  return isPqKeypair(source)
 }
 
 export interface TxResult {
@@ -101,7 +103,7 @@ export async function resolveAddress(
 }
 
 // Submit extrinsic and wait for inclusion. Accepts either a local
-// KeyringPair (mnemonic wallet) or a browser-extension account —
+// ML-DSA key pair (mnemonic wallet) or a browser-extension account —
 // the latter signs via its injected `signer` callback instead of a
 // raw keypair. `api` is used only to resolve the real block number
 // rizscan needs to link to (see TxResult.block) — passing it is
@@ -155,11 +157,10 @@ export function submitAndWait(
     }
 
     try {
-      const send = isKeyringPair(source)
-        ? extrinsic.signAndSend(source, callback)
-        : extrinsic.signAndSend(
-            source.address, { signer: source.signer }, callback
-          )
+      const signer = isLocalKeypair(source)
+        ? createPqSigner(extrinsic.registry, source)
+        : source.signer
+      const send = extrinsic.signAndSend(source.address, { signer }, callback)
       send.catch(onSignError)
     } catch (e: unknown) {
       onSignError(e)

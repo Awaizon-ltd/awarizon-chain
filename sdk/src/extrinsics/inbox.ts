@@ -1,9 +1,12 @@
 // AwarizonState pallet — inbox extrinsics
-// call_index 4: deliver_to_inbox(wallet, campaign_id, record_id)
+// call_index 4: deliver_to_inbox(wallet, campaign_id) — campaign's developer only; record id is derived on chain
 // call_index 6: dismiss_inbox_record(record_id)
-// call_index 7: submit_engagement(record_id, session_duration_seconds, interaction_count)
+// call_index 7: attest_engagement(wallet, record_id, session_duration_seconds, interaction_count)
+//                — signed by the campaign's developer or its attester; allocates the reward
+//                  from the campaign's reward budget
 // call_index 8: claim_reward(record_id)
-// call_index 9: update_wallet_index(wallet_age_days, activity_count, category_history, region_code)
+// call_index 9: update_wallet_index(category_history, region_code) — age/activity come from chain data
+// call_index 22: clear_wallet_index()
 
 import { ApiPromise } from '@polkadot/api'
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
@@ -12,10 +15,9 @@ import type { ISubmittableResult } from '@polkadot/types/types'
 export function buildDeliverToInbox(
   api: ApiPromise,
   wallet: string,      // SS58 address of target wallet
-  campaignId: string,  // [u8; 32] 0x hex
-  recordId: string     // [u8; 32] 0x hex
+  campaignId: string   // [u8; 32] 0x hex
 ): SubmittableExtrinsic<'promise', ISubmittableResult> {
-  return api.tx.awarizonState.deliverToInbox(wallet, campaignId, recordId)
+  return api.tx.awarizonState.deliverToInbox(wallet, campaignId)
 }
 
 export function buildDismissInboxRecord(
@@ -25,13 +27,15 @@ export function buildDismissInboxRecord(
   return api.tx.awarizonState.dismissInboxRecord(recordId)
 }
 
-export function buildSubmitEngagement(
+export function buildAttestEngagement(
   api: ApiPromise,
+  wallet: string,                 // SS58 address of the engaged user
   recordId: string,               // [u8; 32] 0x hex
   sessionDurationSeconds: number, // u32, must be >= MIN_SESSION_SECONDS (120)
   interactionCount: number        // u32, must be >= MIN_INTERACTIONS (5)
 ): SubmittableExtrinsic<'promise', ISubmittableResult> {
-  return api.tx.awarizonState.submitEngagement(
+  return api.tx.awarizonState.attestEngagement(
+    wallet,
     recordId,
     sessionDurationSeconds,
     interactionCount
@@ -47,15 +51,15 @@ export function buildClaimReward(
 
 export function buildUpdateWalletIndex(
   api: ApiPromise,
-  walletAgeDays: number,      // u32
-  activityCount: number,       // u32
   categoryHistory: number[],   // BoundedVec<u8, 8> — AppCategory IDs
   regionCode: number           // u8
 ): SubmittableExtrinsic<'promise', ISubmittableResult> {
-  return api.tx.awarizonState.updateWalletIndex(
-    walletAgeDays,
-    activityCount,
-    categoryHistory,
-    regionCode
-  )
+  return api.tx.awarizonState.updateWalletIndex(categoryHistory, regionCode)
+}
+
+// Opt out of targeting (removes the wallet's index entry).
+export function buildClearWalletIndex(
+  api: ApiPromise
+): SubmittableExtrinsic<'promise', ISubmittableResult> {
+  return api.tx.awarizonState.clearWalletIndex()
 }

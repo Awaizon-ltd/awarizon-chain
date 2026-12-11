@@ -2,15 +2,16 @@
 //!
 //! Should only be used for benchmarking as it may break in other contexts.
 
-use crate::service::FullClient;
+use crate::client::FullClient;
 
 use runtime::{AccountId, Balance, BalancesCall, SystemCall};
 use sc_cli::Result;
 use sc_client_api::BlockBackend;
-use solochain_template_runtime as runtime;
-use sp_core::{ecdsa, hashing::keccak_256, Encode, Pair};
+use awarizon_runtime as runtime;
+use awarizon_pq::Pair;
+use sp_core::Encode;
 use sp_inherents::{InherentData, InherentDataProvider};
-use sp_runtime::{traits::IdentifyAccount, OpaqueExtrinsic, SaturatedConversion};
+use sp_runtime::{OpaqueExtrinsic, SaturatedConversion};
 
 use std::{sync::Arc, time::Duration};
 
@@ -38,13 +39,8 @@ impl frame_benchmarking_cli::ExtrinsicBuilder for RemarkBuilder {
 	}
 
 	fn build(&self, nonce: u32) -> std::result::Result<OpaqueExtrinsic, &'static str> {
-		// Was `Sr25519Keyring::Bob.pair()` — accounts are H160/ecdsa now, so
-		// this derives via the same well-known "//Bob" dev path, just under
-		// ecdsa instead of sr25519. Note this produces a *different* address
-		// than the sr25519 Bob did, and isn't one of the funded dev accounts
-		// in genesis_config_presets.rs (Alith/Baltathar/Charleth/Dorothy) —
-		// fund it first if running this against a real dev chain's state.
-		let acc = ecdsa::Pair::from_string("//Bob", None).expect("static derivation path is valid; qed");
+		// The ML-DSA-65 //Bob dev account, which is funded in the dev genesis.
+		let acc = Pair::from_dev_uri("//Bob");
 		let extrinsic: OpaqueExtrinsic = create_benchmark_extrinsic(
 			self.client.as_ref(),
 			acc,
@@ -83,7 +79,7 @@ impl frame_benchmarking_cli::ExtrinsicBuilder for TransferKeepAliveBuilder {
 	}
 
 	fn build(&self, nonce: u32) -> std::result::Result<OpaqueExtrinsic, &'static str> {
-		let acc = ecdsa::Pair::from_string("//Bob", None).expect("static derivation path is valid; qed");
+		let acc = Pair::from_dev_uri("//Bob");
 		let extrinsic: OpaqueExtrinsic = create_benchmark_extrinsic(
 			self.client.as_ref(),
 			acc,
@@ -102,7 +98,7 @@ impl frame_benchmarking_cli::ExtrinsicBuilder for TransferKeepAliveBuilder {
 /// Note: Should only be used for benchmarking.
 pub fn create_benchmark_extrinsic(
 	client: &FullClient,
-	sender: ecdsa::Pair,
+	sender: Pair,
 	call: runtime::RuntimeCall,
 	nonce: u32,
 ) -> runtime::UncheckedExtrinsic {
@@ -146,16 +142,14 @@ pub fn create_benchmark_extrinsic(
 			(),
 		),
 	);
-	// `EthereumSignature::verify` does secp256k1_ecdsa_recover(sig,
-	// keccak_256(payload)), so signing must hash with keccak_256 first via
-	// `sign_prehashed` — the default `Pair::sign` (blake2b-based) would
-	// produce a signature this runtime's accounts can never verify.
-	let signature = raw_payload.using_encoded(|e| sender.sign_prehashed(&keccak_256(e)));
+	// `using_encoded` already blake2-hashes payloads longer than 256 bytes,
+	// which is exactly what the runtime verifies against.
+	let signature = raw_payload.using_encoded(|e| sender.sign(e));
 
 	runtime::UncheckedExtrinsic::new_signed(
 		call,
-		fp_account::EthereumSigner::from(sender.public()).into_account(),
-		runtime::Signature::new(signature),
+		runtime::Address::Id(sender.account_id()),
+		signature,
 		tx_ext,
 	)
 }

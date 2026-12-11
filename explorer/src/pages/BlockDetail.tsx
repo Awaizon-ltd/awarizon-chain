@@ -51,10 +51,10 @@ function fmtDate(ts: number): string {
 function InfoRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-6 px-5 py-3.5 border-b border-awz-border last:border-0">
-      <span className="text-awz-muted text-xs font-mono uppercase tracking-widest min-w-[180px] flex-shrink-0 pt-0.5">
+      <span className="text-awz-muted text-xs font-sans min-w-[180px] flex-shrink-0 pt-0.5">
         {label}
       </span>
-      <span className="text-awz-text text-sm font-mono break-all leading-relaxed">
+      <span className="text-awz-text text-sm font-sans break-all leading-relaxed">
         {value}
       </span>
     </div>
@@ -143,12 +143,12 @@ export function BlockDetail() {
   if (isNaN(blockNum)) {
     return (
       <div className="flex flex-col gap-6">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
-          <ArrowLeft size={14} /> OVERVIEW
+        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
+          <ArrowLeft size={14} /> Home
         </Link>
         <div className="bg-awz-surface border border-awz-border rounded-xl p-12 text-center shadow-lg">
           <TbCube size={44} className="text-awz-muted/20 mx-auto mb-4" />
-          <p className="text-awz-muted font-mono text-sm">Invalid block number</p>
+          <p className="text-awz-muted font-sans text-sm">Invalid block number</p>
         </div>
       </div>
     )
@@ -157,12 +157,12 @@ export function BlockDetail() {
   if (!headerReady && chainLoading) {
     return (
       <div className="flex flex-col gap-6">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
-          <ArrowLeft size={14} /> OVERVIEW
+        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
+          <ArrowLeft size={14} /> Home
         </Link>
         <div className="py-24 text-center">
           <TbCube size={36} className="text-awz-gold/30 mx-auto mb-4 animate-pulse" />
-          <p className="text-awz-muted text-sm font-mono animate-pulse">LOADING BLOCK #{number}…</p>
+          <p className="text-awz-muted text-sm font-sans animate-pulse">Loading block #{number}…</p>
         </div>
       </div>
     )
@@ -172,12 +172,12 @@ export function BlockDetail() {
   if (!headerReady && chainError) {
     return (
       <div className="flex flex-col gap-6">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
-          <ArrowLeft size={14} /> OVERVIEW
+        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
+          <ArrowLeft size={14} /> Home
         </Link>
         <div className="bg-awz-surface border border-awz-border rounded-xl p-12 text-center shadow-lg">
           <TbCube size={44} className="text-awz-muted/20 mx-auto mb-4" />
-          <p className="text-awz-muted font-mono text-sm">{chainError}</p>
+          <p className="text-awz-muted font-sans text-sm">{chainError}</p>
         </div>
       </div>
     )
@@ -188,12 +188,12 @@ export function BlockDetail() {
 
       {/* breadcrumb */}
       <div className="flex items-center gap-3 flex-wrap">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors">
-          <ArrowLeft size={13} /> OVERVIEW
+        <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors">
+          <ArrowLeft size={13} /> Home
         </Link>
         <span className="text-awz-border">›</span>
-        <span className="text-awz-muted text-xs font-mono">BLOCK</span>
-        <span className="text-awz-text text-xs font-mono font-semibold">#{blockNum.toLocaleString()}</span>
+        <span className="text-awz-muted text-xs font-sans">Block</span>
+        <span className="text-awz-text text-xs font-sans font-semibold">#{blockNum.toLocaleString()}</span>
       </div>
 
       {/* title row */}
@@ -203,11 +203,11 @@ export function BlockDetail() {
             <TbCube size={22} className="text-awz-gold" />
           </div>
           <div>
-            <h1 className="text-awz-text font-mono font-bold text-2xl">
+            <h1 className="text-awz-text font-sans font-bold text-2xl">
               Block <span className="text-awz-gold">#{blockNum.toLocaleString()}</span>
             </h1>
             {headerTimestamp > 0 && (
-              <p className="text-awz-muted text-xs font-mono mt-0.5">
+              <p className="text-awz-muted text-xs font-sans mt-0.5">
                 {fmtDate(headerTimestamp)} &middot; {timeAgo(headerTimestamp)}
               </p>
             )}
@@ -219,14 +219,14 @@ export function BlockDetail() {
           {blockNum > 0 && (
             <Link
               to={`/block/${blockNum - 1}`}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold transition-colors"
             >
               <ChevronLeft size={14} /> Prev
             </Link>
           )}
           <Link
             to={`/block/${blockNum + 1}`}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold transition-colors"
           >
             Next <ChevronRight size={14} />
           </Link>
@@ -237,13 +237,13 @@ export function BlockDetail() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Block Height', value: `#${blockNum.toLocaleString()}` },
-          { label: 'Extrinsics', value: headerExtCount != null ? String(headerExtCount) : '—' },
-          { label: 'Signed Txns', value: data ? String(data.extrinsics.filter(e => e.isSigned).length) : '—' },
+          { label: 'Transactions', value: headerExtCount != null ? String(headerExtCount) : '—' },
+          { label: 'Sent by wallets', value: data ? String(data.extrinsics.filter(e => e.isSigned).length) : '—' },
           { label: 'Time', value: headerTimestamp > 0 ? timeAgo(headerTimestamp) : '—' },
         ].map(({ label, value }) => (
-          <div key={label} className="bg-awz-surface border border-awz-border rounded-xl p-4 flex flex-col gap-1 shadow-lg">
-            <span className="text-awz-muted text-[10px] font-mono uppercase tracking-widest">{label}</span>
-            <span className="text-awz-text text-xl font-mono font-semibold leading-tight">{value}</span>
+          <div key={label} className="bg-awz-surface border border-awz-border rounded-2xl p-4 flex flex-col gap-1">
+            <span className="text-awz-muted text-xs font-sans">{label}</span>
+            <span className="text-awz-text text-xl font-sans font-semibold leading-tight">{value}</span>
           </div>
         ))}
       </div>
@@ -251,10 +251,23 @@ export function BlockDetail() {
       {/* block details */}
       <Panel>
         <PanelHeader icon={<HashIcon size={15} />} title="Block Details" />
-        <InfoRow label="Block Hash" value={
+        <InfoRow label="Block ID" value={
           headerHash ? <span className="text-awz-green">{headerHash}</span> : <span className="text-awz-muted">—</span>
         } />
-        <InfoRow label="Parent Hash" value={
+        {headerTimestamp > 0 && (
+          <InfoRow label="Created" value={
+            <span className="flex items-center gap-2">
+              <Clock size={13} className="text-awz-muted/60 flex-shrink-0" />
+              {fmtDate(headerTimestamp)}
+            </span>
+          } />
+        )}
+        <details className="group border-t border-awz-border/50">
+          <summary className="px-5 py-3 text-sm text-awz-muted hover:text-awz-gold cursor-pointer select-none list-none flex items-center gap-1.5">
+            <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+            Technical details (for developers)
+          </summary>
+        <InfoRow label="Previous Block ID" value={
           data
             ? (blockNum > 0
               ? <Link to={`/block/${blockNum - 1}`} className="text-awz-green hover:underline">{data.parentHash}</Link>
@@ -267,35 +280,28 @@ export function BlockDetail() {
         <InfoRow label="Extrinsics Root" value={
           data ? <span className="text-awz-muted/70">{data.extrinsicsRoot}</span> : <span className="text-awz-muted animate-pulse">Loading from chain…</span>
         } />
-        {headerTimestamp > 0 && (
-          <InfoRow label="Timestamp" value={
-            <span className="flex items-center gap-2">
-              <Clock size={13} className="text-awz-muted/60 flex-shrink-0" />
-              {fmtDate(headerTimestamp)}
-            </span>
-          } />
-        )}
+        </details>
       </Panel>
 
       {/* extrinsics table */}
       <Panel>
-        <PanelHeader icon={<Layers size={15} />} title={`Extrinsics (${data ? data.extrinsics.length : headerExtCount ?? '…'})`} />
+        <PanelHeader icon={<Layers size={15} />} title={`Transactions in this block (${data ? data.extrinsics.length : headerExtCount ?? '…'})`} />
         {!data ? (
-          <div className="py-10 text-center text-awz-muted text-sm font-mono animate-pulse">
+          <div className="py-10 text-center text-awz-muted text-sm font-sans animate-pulse">
             {chainError
-              ? `Could not load full extrinsic details from the chain node (${chainError}).`
-              : 'Loading extrinsic details from chain…'}
+              ? `Couldn't load this block's transactions right now. Please try again in a moment.`
+              : 'Loading transactions…'}
           </div>
         ) : data.extrinsics.length === 0 ? (
-          <div className="py-10 text-center text-awz-muted text-sm font-mono">
-            No extrinsics in this block
+          <div className="py-10 text-center text-awz-muted text-sm font-sans">
+            No transactions in this block
           </div>
         ) : (
           <div className="overflow-x-auto">
             {/* header */}
             <div className="hidden sm:grid grid-cols-[48px_90px_1fr_1fr_60px] gap-4 px-5 py-2.5 border-b border-awz-border bg-awz-bg/40">
-              {['Idx', 'Type', 'Call', 'Hash', 'Signed'].map((h) => (
-                <span key={h} className="text-awz-muted text-[11px] font-mono uppercase tracking-wider">{h}</span>
+              {['#', 'Type', 'Action', 'Transaction ID', 'From wallet'].map((h) => (
+                <span key={h} className="text-awz-muted text-[11px] font-sans">{h}</span>
               ))}
             </div>
             <div className="divide-y divide-awz-border">
@@ -305,22 +311,22 @@ export function BlockDetail() {
                   className="grid grid-cols-1 sm:grid-cols-[48px_90px_1fr_1fr_60px] gap-2 sm:gap-4 px-5 py-3.5 hover:bg-awz-gold/5 transition-colors"
                 >
                   {/* index */}
-                  <span className="text-awz-muted text-sm font-mono sm:hidden">
-                    <span className="text-awz-muted/50">IDX </span>{ext.index}
+                  <span className="text-awz-muted text-sm font-sans sm:hidden">
+                    <span className="text-awz-muted/50"># </span>{ext.index}
                   </span>
-                  <span className="text-awz-muted text-sm font-mono hidden sm:block">{ext.index}</span>
+                  <span className="text-awz-muted text-sm font-sans hidden sm:block">{ext.index}</span>
 
                   {/* type badge */}
                   <span className="flex items-center gap-1.5">
                     {ext.isSigned ? (
                       <>
                         <TbArrowsExchange size={14} className="text-awz-gold" />
-                        <span className="text-awz-gold text-xs font-mono">signed</span>
+                        <span className="text-awz-gold text-xs font-sans">signed</span>
                       </>
                     ) : (
                       <>
                         <TbBolt size={14} className="text-awz-muted/60" />
-                        <span className="text-awz-muted/60 text-xs font-mono">unsigned</span>
+                        <span className="text-awz-muted/60 text-xs font-sans">unsigned</span>
                       </>
                     )}
                   </span>
@@ -331,24 +337,24 @@ export function BlockDetail() {
                     <div>
                       <TxTypeBadge type={classifyExtrinsic(ext.section, ext.method)} size="xs" />
                     </div>
-                    <span className="text-awz-muted/60 text-xs font-mono truncate">
+                    <span className="text-awz-muted/60 text-xs font-sans truncate">
                       {ext.section}.{ext.method}
                     </span>
                     {ext.signer && (
-                      <span className="text-awz-muted text-xs font-mono truncate">{truncHash(ext.signer, 14, 10)}</span>
+                      <span className="text-awz-muted text-xs font-sans truncate">{truncHash(ext.signer, 14, 10)}</span>
                     )}
                   </div>
 
                   {/* hash link */}
                   <Link
                     to={`/tx/${blockNum}/${ext.index}`}
-                    className="text-awz-green text-sm font-mono hover:underline truncate"
+                    className="text-awz-green text-sm font-sans hover:underline truncate"
                   >
                     {truncHash(ext.hash)}
                   </Link>
 
                   {/* signed badge */}
-                  <span className={`text-xs font-mono font-semibold ${ext.isSigned ? 'text-awz-gold' : 'text-awz-muted/40'}`}>
+                  <span className={`text-xs font-sans font-semibold ${ext.isSigned ? 'text-awz-gold' : 'text-awz-muted/40'}`}>
                     {ext.isSigned ? '✓ YES' : 'NO'}
                   </span>
                 </div>

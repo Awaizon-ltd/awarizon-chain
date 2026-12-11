@@ -30,7 +30,7 @@ const STATUS_STYLE: Record<CampaignStatus, string> = {
 
 function StatusBadge({ status }: { status: CampaignStatus }) {
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider border ${STATUS_STYLE[status]}`}>
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold border ${STATUS_STYLE[status]}`}>
       {status}
     </span>
   )
@@ -45,7 +45,7 @@ export function CampaignDetail() {
   if (!id) return (
     <div className="flex flex-col items-center justify-center py-24 gap-4">
       <Megaphone size={48} className="text-awz-muted/20" />
-      <p className="text-awz-text font-mono text-sm">No campaign ID provided</p>
+      <p className="text-awz-text font-sans text-sm">No campaign ID provided</p>
       <p className="text-awz-muted text-xs text-center max-w-sm">
         Use the search bar at the top to look up a campaign by its ID.
       </p>
@@ -54,24 +54,24 @@ export function CampaignDetail() {
 
   if (isLoading) return (
     <div className="flex flex-col gap-6">
-      <Link to="/campaigns" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
+      <Link to="/campaigns" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
         <ArrowLeft size={14} /> Campaigns
       </Link>
       <div className="py-32 text-center">
         <Megaphone size={40} className="text-awz-gold/30 mx-auto mb-4 animate-pulse" />
-        <p className="text-awz-muted text-sm font-mono animate-pulse">Loading campaign…</p>
+        <p className="text-awz-muted text-sm font-sans animate-pulse">Loading campaign…</p>
       </div>
     </div>
   )
 
   if (error || !campaign) return (
     <div className="flex flex-col gap-6">
-      <Link to="/campaigns" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
+      <Link to="/campaigns" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
         <ArrowLeft size={14} /> Campaigns
       </Link>
       <Panel className="p-16 text-center">
         <CircleX size={44} className="text-awz-muted/20 mx-auto mb-4" />
-        <p className="text-awz-muted font-mono text-sm">Campaign {id} not found</p>
+        <p className="text-awz-muted font-sans text-sm">Campaign {id} not found</p>
       </Panel>
     </div>
   )
@@ -83,7 +83,7 @@ export function CampaignDetail() {
     <div className="flex flex-col gap-5">
 
       {/* breadcrumb */}
-      <div className="flex items-center gap-1.5 flex-wrap text-xs font-mono text-awz-muted">
+      <div className="flex items-center gap-1.5 flex-wrap text-xs font-sans text-awz-muted">
         <Link to="/campaigns" className="hover:text-awz-gold transition-colors flex items-center gap-1">
           <ArrowLeft size={12} /> Campaigns
         </Link>
@@ -98,11 +98,11 @@ export function CampaignDetail() {
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-mono font-bold text-xl text-awz-text truncate">Campaign</h1>
+            <h1 className="font-sans font-bold text-xl text-awz-text truncate">Campaign</h1>
             <StatusBadge status={c.status} />
           </div>
           <div className="flex items-center gap-2 mt-1">
-            <span className="font-mono text-xs text-awz-muted break-all">{c.campaign_id}</span>
+            <span className="font-sans text-xs text-awz-muted break-all">{c.campaign_id}</span>
             <CopyBtn text={c.campaign_id} />
           </div>
         </div>
@@ -110,8 +110,8 @@ export function CampaignDetail() {
 
       {/* stat cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <StatMini label="Max Deliveries" value={(c.max_deliveries ?? 0n).toLocaleString()} />
-        <StatMini label="Current Deliveries" value={(c.current_deliveries ?? 0n).toLocaleString()} />
+        <StatMini label="Delivery Goal" value={(c.max_deliveries ?? 0n).toLocaleString()} />
+        <StatMini label="Delivered So Far" value={(c.current_deliveries ?? 0n).toLocaleString()} />
         <StatMini label="Remaining" value={d ? (d.remaining ?? 0n).toLocaleString() : '—'} />
         <StatMini label="Used" value={d ? `${d.percentage_used ?? 0}%` : '—'} />
         <StatMini label="Storage Fee" value={`${formatRizAmount(c.storage_fee_paid ?? 0n)} RIZ`} />
@@ -136,7 +136,7 @@ export function CampaignDetail() {
           </div>
         </DataRow>
         <div className="border-t border-awz-border/50" />
-        <DataRow label="Manifest Hash" hint="Hash of the ad manifest this campaign delivers">
+        <DataRow label="App ID" hint="The unique code of the app this campaign delivers to wallets">
           <div className="flex items-start gap-2.5">
             <span className="text-awz-muted break-all">{c.manifest_hash}</span>
             <CopyBtn text={c.manifest_hash} />

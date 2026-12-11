@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { blake2AsHex } from '@polkadot/util-crypto'
 import {
   ArrowLeft, Search, Send, Users, CheckCircle2,
   AlertTriangle, Wallet, Zap,
@@ -136,10 +135,9 @@ export default function DeliverCampaign() {
     setProgress({ total: targets.length, done: 0, succeeded: 0, failed: [] })
     for (const wallet of targets) {
       try {
-        const recordId = blake2AsHex(
-          `${campaignId}:${wallet}:${Date.now()}:${Math.random()}`, 256
-        )
-        await signer.campaigns.deliver({ campaignId, wallet, recordId })
+        // The chain derives the record id from (campaign, wallet), so a
+        // wallet can't be delivered the same campaign twice.
+        await signer.campaigns.deliver({ campaignId, wallet })
         setProgress(p => p && { ...p, done: p.done + 1, succeeded: p.succeeded + 1 })
       } catch (err: any) {
         setProgress(p => p && {
@@ -170,7 +168,7 @@ export default function DeliverCampaign() {
 
   if (loading) {
     return (
-      <div className="glass rounded-xl p-12 text-center text-[#888]">
+      <div className="glass rounded-xl p-12 text-center text-dev-muted">
         Loading campaign...
       </div>
     )
@@ -179,7 +177,7 @@ export default function DeliverCampaign() {
   if (!campaign) {
     return (
       <div className="glass rounded-xl p-12 text-center">
-        <Search className="w-12 h-12 mx-auto mb-4 text-[#444]" />
+        <Search className="w-12 h-12 mx-auto mb-4 text-dev-faint" />
         <h2 className="font-bold text-lg mb-2">Campaign not found</h2>
         <Link href="/campaigns"><Button>Back to Campaigns</Button></Link>
       </div>
@@ -195,17 +193,17 @@ export default function DeliverCampaign() {
 
       <Link
         href={`/campaigns/${campaignId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-[#888] hover:text-white"
+        className="inline-flex items-center gap-1.5 text-sm text-dev-muted hover:text-dev-text"
       >
-        <ArrowLeft className="w-4 h-4" /> Back to Campaign
+        <ArrowLeft className="w-4 h-4" /> Back to campaign
       </Link>
 
       <div>
-        <h1 className="text-2xl font-black">
-          Deliver — {manifest?.name ?? 'Untitled App'}
+        <h1 className="text-[28px] leading-tight font-semibold">
+          Send {manifest?.name ?? 'your app'} to people
         </h1>
-        <p className="font-mono text-xs text-[#555] mt-1 break-all">
-          {campaignId}
+        <p className="text-sm text-dev-muted mt-1.5">
+          Your app lands in the inbox of everyone who matches your campaign.
         </p>
       </div>
 
@@ -215,39 +213,37 @@ export default function DeliverCampaign() {
           <Zap className="w-8 h-8 text-yellow-400" />
         </div>
 
-        <h2 className="text-xl font-bold">One-Click Delivery</h2>
+        <h2 className="text-xl font-semibold">Send to everyone who matches</h2>
 
-        <p className="text-[#888] text-sm max-w-md mx-auto">
-          Sign once and the Awarizon chain automatically delivers your campaign
-          to all {summary?.matched ?? 0} matching wallets over the following
-          blocks. No further action needed. Prefer picking wallets by hand?
-          Use the manual list below instead.
+        <p className="text-dev-muted text-sm max-w-md mx-auto">
+          Approve once and your app is sent to all {summary?.matched ?? 0} people
+          who match, automatically. Nothing else to do.
         </p>
 
         <div className="grid grid-cols-3 gap-4 max-w-sm mx-auto text-center">
           <div>
-            <p className="text-2xl font-black text-yellow-400">
+            <p className="text-[28px] leading-tight font-semibold text-yellow-400">
               {summary?.matched ?? 0}
             </p>
-            <p className="text-xs text-[#888]">Target wallets</p>
+            <p className="text-xs text-dev-muted">People</p>
           </div>
           <div>
-            <p className="text-2xl font-black">1</p>
-            <p className="text-xs text-[#888]">Signature needed</p>
+            <p className="text-[28px] leading-tight font-semibold">1</p>
+            <p className="text-xs text-dev-muted">Approval needed</p>
           </div>
           <div>
-            <p className="text-2xl font-black">~30s</p>
-            <p className="text-xs text-[#888]">Delivery time</p>
+            <p className="text-[28px] leading-tight font-semibold">~30s</p>
+            <p className="text-xs text-dev-muted">To arrive</p>
           </div>
         </div>
 
         {deliveryTriggered ? (
           <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4">
-            <CheckCircle2 className="w-6 h-6 text-green-400 mx-auto mb-2" />
-            <p className="text-green-400 font-bold">Delivery triggered!</p>
-            <p className="text-[#888] text-sm mt-1">
-              The chain is delivering to all matching wallets automatically.
-              Check back in a few minutes.
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-green-400 mx-auto mb-2" />
+            <p className="text-emerald-600 dark:text-green-400 font-bold">On its way!</p>
+            <p className="text-dev-muted text-sm mt-1">
+              Your app is being sent to everyone who matches.
+              Check back in a few minutes to see how many people it reached.
             </p>
           </div>
         ) : (
@@ -258,7 +254,7 @@ export default function DeliverCampaign() {
             onClick={handleTriggerDelivery}
           >
             <Zap className="w-4 h-4" />
-            Trigger Delivery to {summary?.matched ?? 0} Wallets
+            Send to {summary?.matched ?? 0} people
           </Button>
         )}
       </div>
@@ -267,36 +263,36 @@ export default function DeliverCampaign() {
         <div className="bg-yellow-500/10 border border-yellow-500/30
           rounded-xl p-4 flex gap-3">
           <AlertTriangle className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-yellow-200">
-            This campaign also targets{' '}
-            {(targeting?.rizBalanceMin || targeting?.rizBalanceMax) && 'a RIZ balance range'}
+          <p className="text-sm text-dev-text">
+            Heads up: the{' '}
+            {(targeting?.rizBalanceMin || targeting?.rizBalanceMax) && 'RIZ balance filter'}
             {(targeting?.rizBalanceMin || targeting?.rizBalanceMax) && targeting?.customLogicHash && ' and '}
-            {targeting?.customLogicHash && 'custom logic'}
-            {' '}— neither is enforced by wallet matching yet. The counts below
-            only reflect wallet age, activity, category and region.
+            {targeting?.customLogicHash && 'custom filter'}
+            {' '}isn't applied to these counts yet. They're based on where people are,
+            what they like and how long they've been around.
           </p>
         </div>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Matching Wallets"
+          label="People who match"
           value={matchLoading ? '…' : summary?.matched ?? 0}
           icon={Users}
           accent
         />
         <StatCard
-          label="Already Delivered"
+          label="Already received it"
           value={matchLoading ? '…' : summary?.alreadyDelivered ?? 0}
           icon={CheckCircle2}
         />
         <StatCard
-          label="Deliveries (on-chain)"
+          label="Reached so far"
           value={`${campaign.currentDeliveries?.toLocaleString() ?? 0} / ${campaign.maxDeliveries?.toLocaleString() ?? 0}`}
           icon={Send}
         />
         <StatCard
-          label="Your RIZ Balance"
+          label="Your balance"
           value={devBalance ?? '—'}
           icon={Wallet}
         />
@@ -306,10 +302,10 @@ export default function DeliverCampaign() {
         <div className="flex flex-col sm:flex-row sm:items-center
           justify-between gap-4 mb-4">
           <div>
-            <h2 className="font-bold">Matching wallets</h2>
-            <p className="text-xs text-[#555] mt-1">
-              {summary?.totalIndexed ?? 0} wallets indexed chain-wide ·{' '}
-              {wallets.length} shown here{summary && summary.matched > wallets.length ? ` of ${summary.matched} matching` : ''}
+            <h2 className="font-semibold">Choose people yourself</h2>
+            <p className="text-xs text-dev-faint mt-1">
+              Optional — pick specific people instead of sending to everyone.
+              Showing {wallets.length}{summary && summary.matched > wallets.length ? ` of ${summary.matched}` : ''}.
             </p>
           </div>
           <div className="flex gap-3 flex-shrink-0">
@@ -320,7 +316,7 @@ export default function DeliverCampaign() {
               loading={isDelivering}
               onClick={() => deliverToWallets(selectedList)}
             >
-              Deliver to Selected ({selectedList.length})
+              Send to selected ({selectedList.length})
             </Button>
             <Button
               size="sm"
@@ -328,7 +324,7 @@ export default function DeliverCampaign() {
               loading={isDelivering}
               onClick={() => deliverToWallets(allAddresses)}
             >
-              Deliver to All Matching ({allAddresses.length})
+              Send to all ({allAddresses.length})
             </Button>
           </div>
         </div>
@@ -336,13 +332,13 @@ export default function DeliverCampaign() {
         {progress && (
           <div className="bg-dev-surface2 rounded-xl p-4 mb-4 space-y-2">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-[#ccc]">
+              <span className="text-dev-text">
                 {progress.done < progress.total
-                  ? `Delivering... ${progress.done}/${progress.total}`
-                  : `Done! ${progress.succeeded}/${progress.total} delivered`}
+                  ? `Sending… ${progress.done}/${progress.total}`
+                  : `Done! Sent to ${progress.succeeded} of ${progress.total}`}
               </span>
               {progress.failed.length > 0 && (
-                <span className="text-red-400 text-xs">
+                <span className="text-red-600 dark:text-red-400 text-xs">
                   {progress.failed.length} failed
                 </span>
               )}
@@ -357,20 +353,19 @@ export default function DeliverCampaign() {
         )}
 
         {matchLoading ? (
-          <div className="text-center text-[#888] text-sm py-8">
-            Finding matching wallets...
+          <div className="text-center text-dev-muted text-sm py-8">
+            Finding people who match…
           </div>
         ) : wallets.length === 0 ? (
-          <div className="text-center text-[#888] text-sm py-8">
-            No matching wallets found. Wallets only appear here once they've
-            called <code className="text-[#aaa]">update_wallet_index</code> on-chain —
-            this pool grows as more wallets opt in.
+          <div className="text-center text-dev-muted text-sm py-8">
+            No one matches yet. People show up here once they opt in to
+            receiving apps — this grows as more people join Awarizon.
           </div>
         ) : (
           <div className="border border-dev-border rounded-xl overflow-hidden">
             <div className="grid grid-cols-[auto,1fr,auto,auto] gap-4
-              px-4 py-2 border-b border-dev-border text-xs text-[#888]
-              font-semibold uppercase tracking-wider">
+              px-4 py-2 border-b border-dev-border text-xs text-dev-muted
+              font-medium">
               <input
                 type="checkbox"
                 checked={selected.size === wallets.length}
@@ -378,8 +373,8 @@ export default function DeliverCampaign() {
                   e.target.checked ? new Set(allAddresses) : new Set()
                 )}
               />
-              <span>Address</span>
-              <span>Age (days)</span>
+              <span>Person</span>
+              <span>Member for (days)</span>
               <span>Activity</span>
             </div>
             {wallets.map(w => (
@@ -394,11 +389,11 @@ export default function DeliverCampaign() {
                   checked={selected.has(w.address)}
                   onChange={() => toggleSelected(w.address)}
                 />
-                <span className="font-mono text-xs text-[#ccc] truncate">
+                <span className="font-mono text-xs text-dev-text truncate">
                   {w.address}
                 </span>
-                <span className="text-[#888] text-xs">{w.walletAgeDays}</span>
-                <span className="text-[#888] text-xs">{w.activityCount}</span>
+                <span className="text-dev-muted text-xs">{w.walletAgeDays}</span>
+                <span className="text-dev-muted text-xs">{w.activityCount}</span>
               </label>
             ))}
           </div>
@@ -407,12 +402,12 @@ export default function DeliverCampaign() {
 
       {progress && progress.failed.length > 0 && (
         <div className="glass rounded-xl p-5">
-          <h2 className="font-bold text-sm mb-3 text-red-400">
-            Failed deliveries
+          <h2 className="font-bold text-sm mb-3 text-red-600 dark:text-red-400">
+            Couldn't send to
           </h2>
           <div className="space-y-1 text-xs">
             {progress.failed.map(f => (
-              <p key={f.address} className="font-mono text-[#888]">
+              <p key={f.address} className="font-mono text-dev-muted">
                 {f.address.slice(0, 20)}... — {f.error}
               </p>
             ))}

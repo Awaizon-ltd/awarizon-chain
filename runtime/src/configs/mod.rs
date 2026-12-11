@@ -27,8 +27,7 @@
 use frame_support::{
 	derive_impl, parameter_types,
 	traits::{
-		ConstBool, ConstU128, ConstU32, ConstU64, ConstU8, FindAuthor, Imbalance, VariantCountOf,
-		WithdrawReasons,
+		ConstBool, ConstU128, ConstU32, ConstU64, ConstU8, Imbalance, VariantCountOf, WithdrawReasons,
 	},
 	weights::{
 		constants::{RocksDbWeight, WEIGHT_REF_TIME_PER_SECOND},
@@ -39,19 +38,16 @@ use frame_support::{
 use frame_system::limits::{BlockLength, BlockWeights};
 use pallet_transaction_payment::{ConstFeeMultiplier, FungibleAdapter, Multiplier};
 use sp_consensus_aura::sr25519::AuthorityId as AuraId;
-use sp_core::{crypto::ByteArray, H160, U256};
-use sp_runtime::{traits::{AccountIdConversion, One}, ConsensusEngineId, Perbill, Permill};
+use sp_runtime::{traits::{AccountIdConversion, One}, Perbill};
 use sp_version::RuntimeVersion;
 
 // Local module imports
 use super::{
-	AccountId, Assets, Aura, AwarizonConsensus, BaseFee, Balance, Balances, Block, BlockNumber,
-	Hash, Nonce, PalletInfo, RandomnessFromParentHash, Runtime, RuntimeCall, RuntimeEvent,
-	RuntimeFreezeReason, RuntimeHoldReason, RuntimeOrigin, RuntimeTask, Signature, System,
-	Timestamp, UncheckedExtrinsic, EXISTENTIAL_DEPOSIT, MICRO_UNIT, MILLI_SECS_PER_BLOCK,
-	SLOT_DURATION, UNIT, VERSION,
+	AccountId, Assets, Aura, AwarizonConsensus, Balance, Balances, Block, BlockNumber, Hash, Nonce,
+	PalletInfo, RandomnessFromParentHash, Runtime, RuntimeCall, RuntimeEvent, RuntimeFreezeReason,
+	RuntimeHoldReason, RuntimeOrigin, RuntimeTask, Signature, System, Timestamp, UncheckedExtrinsic,
+	EXISTENTIAL_DEPOSIT, MICRO_UNIT, SLOT_DURATION, UNIT, VERSION,
 };
-use crate::precompiles::FrontierPrecompiles;
 
 const NORMAL_DISPATCH_RATIO: Perbill = Perbill::from_percent(75);
 
@@ -81,12 +77,8 @@ impl frame_system::Config for Runtime {
 	type BlockLength = RuntimeBlockLength;
 	/// The identifier used to distinguish between accounts.
 	type AccountId = AccountId;
-	/// No MultiAddress/SS58 lookup table needed — Address already equals
-	/// AccountId (H160), so resolving one to the other is a no-op. Without
-	/// this override, `derive_impl`'s default `AccountIdLookup<AccountId32, ()>`
-	/// stays wired in and every extrinsic-checking trait bound fails to
-	/// resolve, since it expects a 32-byte AccountId32 target.
-	type Lookup = sp_runtime::traits::IdentityLookup<AccountId>;
+	/// Extrinsics address accounts as `MultiAddress<AccountId32, ()>`.
+	type Lookup = sp_runtime::traits::AccountIdLookup<AccountId, ()>;
 	/// The type for storing how many extrinsics an account has signed.
 	type Nonce = Nonce;
 	/// The type for hashing blocks and tries.
@@ -124,6 +116,60 @@ impl pallet_grandpa::Config for Runtime {
 	type EquivocationReportSystem = ();
 }
 
+parameter_types! {
+	/// One session per Awarizon epoch (1 day), so each epoch's election takes effect
+	/// at the next rotation.
+	pub const SessionPeriod: BlockNumber = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS;
+	pub const SessionOffset: BlockNumber = 0;
+}
+
+/// Validators with session keys registered: only these can be elected, since
+/// an elected validator without keys would leave its Aura slots and GRANDPA
+/// votes empty.
+pub struct HasSessionKeys;
+impl frame_support::traits::Contains<AccountId> for HasSessionKeys {
+	fn contains(who: &AccountId) -> bool {
+		pallet_session::NextKeys::<Runtime>::contains_key(who)
+	}
+}
+
+/// Feeds AwarizonConsensus's elected set into pallet_session.
+pub struct ElectedValidators;
+impl pallet_session::SessionManager<AccountId> for ElectedValidators {
+	fn new_session(_new_index: u32) -> Option<alloc::vec::Vec<AccountId>> {
+		let elected: alloc::vec::Vec<AccountId> =
+			pallet_awarizon_consensus::ActiveValidators::<Runtime>::get()
+				.into_iter()
+				.filter(|v| <HasSessionKeys as frame_support::traits::Contains<AccountId>>::contains(v))
+				.collect();
+		// Never rotate to an empty set: keep the current authorities instead.
+		if elected.is_empty() {
+			None
+		} else {
+			Some(elected)
+		}
+	}
+	fn new_session_genesis(_new_index: u32) -> Option<alloc::vec::Vec<AccountId>> {
+		// Genesis authorities come from pallet_session's genesis `keys`.
+		None
+	}
+	fn end_session(_end_index: u32) {}
+	fn start_session(_start_index: u32) {}
+}
+
+impl pallet_session::Config for Runtime {
+	type RuntimeEvent = RuntimeEvent;
+	type ValidatorId = AccountId;
+	type ValidatorIdOf = sp_runtime::traits::ConvertInto;
+	type ShouldEndSession = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
+	type NextSessionRotation = pallet_session::PeriodicSessions<SessionPeriod, SessionOffset>;
+	type SessionManager = ElectedValidators;
+	type SessionHandler = <crate::SessionKeys as sp_runtime::traits::OpaqueKeys>::KeyTypeIdProviders;
+	type Keys = crate::SessionKeys;
+	type DisablingStrategy = ();
+	type WeightInfo = pallet_session::weights::SubstrateWeight<Runtime>;
+}
+
 impl pallet_timestamp::Config for Runtime {
 	/// A timestamp: milliseconds since the unix epoch.
 	type Moment = u64;
@@ -154,17 +200,17 @@ impl pallet_balances::Config for Runtime {
 parameter_types! {
 	pub FeeMultiplier: Multiplier = Multiplier::one();
 
-	// 1/8 planck per ref_time unit (was a flat 10 planck/unit).
-	// A real balances.transfer_keep_alive (call weight + base extrinsic weight +
-	// TxExtension pipeline, ~768_500_000 ref_time) now costs roughly
-	// 768_500_000 / 8 = 96_062_500 planck ≈ 0.0000961 RIZ, versus ~0.0077 RIZ before —
-	// close to the 0.0001 RIZ target.
-	pub const WeightFeeNumerator: Balance = 1;
-	pub const WeightFeeDenominator: Balance = 8;
-
-	// 10 planck per byte of encoded transaction length (was 100_000).
-	// A ~150-byte signed transfer now adds ~1_500 planck (~0.0000000015 RIZ) to the fee.
-	pub const LengthFeeCoefficient: Balance = 10;
+	// 125_000 planck (0.000000000000125 RIZ) per ref_time unit. A
+	// balances.transfer_keep_alive (call + base extrinsic weight + TxExtension
+	// pipeline, ~768_500_000 ref_time) costs ~96_062_500_000_000 planck ≈
+	// 0.000096 RIZ, matching TRANSFER_FEE_TARGET (0.0001 RIZ). The previous
+	// 1/8 planck per unit was tuned for 12 decimals and made fees ~10^6 too small.
+	pub const WeightFeeNumerator: Balance = 125_000;
+	pub const WeightFeeDenominator: Balance = 1;
+	// 0.00000001 RIZ per byte. Every signed extrinsic carries an ML-DSA-65
+	// public key (1952 B) plus signature (3309 B), so a transfer is ~5.4 KB and
+	// pays ~0.000054 RIZ for length: block space is priced, not free.
+	pub const LengthFeeCoefficient: Balance = 10_000_000_000;
 }
 
 pub struct AwarizonWeightToFee;
@@ -203,11 +249,6 @@ impl pallet_sudo::Config for Runtime {
 	type WeightInfo = pallet_sudo::weights::SubstrateWeight<Runtime>;
 }
 
-/// Configure the pallet-template in pallets/template.
-impl pallet_template::Config for Runtime {
-	type RuntimeEvent = RuntimeEvent;
-	type WeightInfo = pallet_template::weights::SubstrateWeight<Runtime>;
-}
 
 parameter_types! {
 	// Were hardcoded as `N * 1_000_000_000_000u128` (the old 12-decimal UNIT
@@ -268,7 +309,7 @@ impl pallet_awarizon_state::Config for Runtime {
 	type Currency = Balances;
 	type VerificationStakeThreshold = VerificationStakeThreshold;
 	type InboxStateReserveAccount = EngagementPoolAccount;
-	type AuthorityId = pallet_awarizon_state::crypto::AwarizonAuthId;
+	type ForceOrigin = frame_system::EnsureRoot<AccountId>;
 	type RewardDistributor = AwarizonConsensus;
 }
 
@@ -397,19 +438,18 @@ impl pallet_contracts::Config for Runtime {
 	type InstantiateOrigin = frame_system::EnsureSigned<AccountId>;
 }
 
-impl pallet_awarizon_targeting::Config for Runtime {
-	type RuntimeEvent = RuntimeEvent;
-}
 
 impl pallet_awarizon_consensus::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type Currency = Balances;
 	type MinValidatorStake = ConstU128<{ 100_000 * UNIT }>;
+	type MinDelegation = ConstU128<UNIT>;
 	type ValidatorRewardsPalletId = ValidatorRewardsPalletId;
 	type FeePoolPalletId = FeePoolPalletId;
 	type InsurancePalletId = InsurancePalletId;
 	type InboxReserveAccount = EngagementPoolAccount;
 	type ForceOrigin = frame_system::EnsureRoot<AccountId>;
+	type CandidateFilter = HasSessionKeys;
 }
 
 impl pallet_vesting::Config for Runtime {
@@ -426,6 +466,10 @@ impl pallet_vesting::Config for Runtime {
 impl pallet_awarizon_identity::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type WeightInfo = ();
+	type Currency = Balances;
+	type IdentityDeposit = ConstU128<UNIT>;
+	// 10 RIZ for 8+ characters, doubling per character shorter (3 chars = 320 RIZ).
+	type NameDepositBase = ConstU128<{ 10 * UNIT }>;
 }
 
 impl pallet_awarizon_links::Config for Runtime {
@@ -441,164 +485,4 @@ impl pallet_awarizon_dex::Config for Runtime {
 	type MinimumLiquidity = DexMinimumLiquidity;
 	type MaxRouterHops = DexMaxRouterHops;
 	type FeeDepositor = AwarizonConsensus;
-}
-
-// ── Frontier / EVM ──────────────────────────────────────────────────
-//
-// Ported from sysfi-runtime/src/lib.rs, which already has this working.
-// Distinct chain ID from SysFi's (76081 testnet / 7608 mainnet) so the two
-// chains never collide if a wallet is ever configured for both.
-pub const EVM_CHAIN_ID: u64 = 89440;
-
-/// Derives the H160 block author from the Aura slot digest, same as
-/// sysfi-runtime — needed because `pallet_evm`'s `FindAuthor` works in H160,
-/// not the Aura authority list's native `AuraId` (sr25519 public key).
-pub struct FindAuthorTruncated<F>(core::marker::PhantomData<F>);
-impl<F: FindAuthor<u32>> FindAuthor<H160> for FindAuthorTruncated<F> {
-	fn find_author<'a, I>(digests: I) -> Option<H160>
-	where
-		I: 'a + IntoIterator<Item = (ConsensusEngineId, &'a [u8])>,
-	{
-		if let Some(author_index) = F::find_author(digests) {
-			let authority_id = pallet_aura::Authorities::<Runtime>::get()[author_index as usize].clone();
-			return Some(H160::from_slice(&authority_id.to_raw_vec()[4..24]));
-		}
-		None
-	}
-}
-
-const BLOCK_GAS_LIMIT: u64 = 75_000_000;
-const MAX_POV_SIZE: u64 = 5 * 1024 * 1024;
-const MAX_STORAGE_GROWTH: u64 = 400 * 1024;
-
-parameter_types! {
-	pub BlockGasLimit: U256 = U256::from(BLOCK_GAS_LIMIT);
-	pub const GasLimitPovSizeRatio: u64 = BLOCK_GAS_LIMIT.saturating_div(MAX_POV_SIZE);
-	pub const GasLimitStorageGrowthRatio: u64 = BLOCK_GAS_LIMIT.saturating_div(MAX_STORAGE_GROWTH);
-	pub PrecompilesValue: FrontierPrecompiles<Runtime> = FrontierPrecompiles::<_>::new();
-	// MILLI_SECS_PER_BLOCK (3000, Awarizon's real block time) rather than a
-	// fresh hardcoded value — sysfi-runtime hardcodes 2000 to match its own
-	// (different) block time; this must match whichever chain it's computed for.
-	pub WeightPerGas: Weight = Weight::from_parts(
-		fp_evm::weight_per_gas(BLOCK_GAS_LIMIT, NORMAL_DISPATCH_RATIO, MILLI_SECS_PER_BLOCK),
-		0,
-	);
-	pub const EvmChainId: u64 = EVM_CHAIN_ID;
-}
-
-/// EVM-side counterpart to `DealWithFees` above: routes gas fees from
-/// EVM-originated (MetaMask/ethers.js) transactions into the same fee pool
-/// feeding `AwarizonConsensus`'s epoch validator/delegator rewards, instead
-/// of burning them the way sysfi-runtime's `OnChargeTransaction = ()` does.
-/// Without this, EVM transactions would stop contributing to validator
-/// rewards the moment this migration lands — a real behavior change, not
-/// just a technical port, so it's deliberately not copied from SysFi as-is.
-pub struct DealWithEvmFees;
-
-impl pallet_evm::OnChargeEVMTransaction<Runtime> for DealWithEvmFees {
-	type LiquidityInfo = Option<frame_support::traits::fungible::Credit<AccountId, Balances>>;
-
-	fn withdraw_fee(
-		who: &H160,
-		fee: U256,
-	) -> Result<Self::LiquidityInfo, pallet_evm::Error<Runtime>> {
-		<pallet_evm::EVMFungibleAdapter<Balances, DealWithEvmFees> as pallet_evm::OnChargeEVMTransaction<Runtime>>::withdraw_fee(who, fee)
-	}
-
-	fn correct_and_deposit_fee(
-		who: &H160,
-		corrected_fee: U256,
-		base_fee: U256,
-		already_withdrawn: Self::LiquidityInfo,
-	) -> Self::LiquidityInfo {
-		<pallet_evm::EVMFungibleAdapter<Balances, DealWithEvmFees> as pallet_evm::OnChargeEVMTransaction<Runtime>>::correct_and_deposit_fee(
-			who,
-			corrected_fee,
-			base_fee,
-			already_withdrawn,
-		)
-	}
-
-	fn pay_priority_fee(tip: Self::LiquidityInfo) {
-		<pallet_evm::EVMFungibleAdapter<Balances, DealWithEvmFees> as pallet_evm::OnChargeEVMTransaction<Runtime>>::pay_priority_fee(tip);
-	}
-}
-
-impl frame_support::traits::OnUnbalanced<frame_support::traits::fungible::Credit<AccountId, Balances>>
-	for DealWithEvmFees
-{
-	fn on_nonzero_unbalanced(fees: frame_support::traits::fungible::Credit<AccountId, Balances>) {
-		// Same sink as the Substrate-side DealWithFees: the fee pool account,
-		// then notify AwarizonConsensus so the epoch reward distribution
-		// includes gas fees collected from EVM transactions too.
-		let amount: Balance = fees.peek();
-		let fee_pool: AccountId = FeePoolPalletId::get().into_account_truncating();
-		let _ = <Balances as frame_support::traits::fungible::Balanced<AccountId>>::resolve(&fee_pool, fees);
-		AwarizonConsensus::deposit_fee(amount);
-	}
-}
-
-impl pallet_evm::Config for Runtime {
-	type AccountProvider = pallet_evm::FrameSystemAccountProvider<Self>;
-	type FeeCalculator = BaseFee;
-	type GasWeightMapping = pallet_evm::FixedGasWeightMapping<Self>;
-	type WeightPerGas = WeightPerGas;
-	type BlockHashMapping = pallet_ethereum::EthereumBlockHashMapping<Self>;
-	type CallOrigin = pallet_evm::EnsureAccountId20;
-	type WithdrawOrigin = pallet_evm::EnsureAccountId20;
-	/// Unified accounts: `AccountId` already IS the H160, so no separate
-	/// address-mapping table is needed.
-	type AddressMapping = pallet_evm::IdentityAddressMapping;
-	type Currency = Balances;
-	type RuntimeEvent = RuntimeEvent;
-	type PrecompilesType = FrontierPrecompiles<Self>;
-	type PrecompilesValue = PrecompilesValue;
-	type ChainId = EvmChainId;
-	type BlockGasLimit = BlockGasLimit;
-	type Runner = pallet_evm::runner::stack::Runner<Self>;
-	type OnChargeTransaction = DealWithEvmFees;
-	type OnCreate = ();
-	type FindAuthor = FindAuthorTruncated<Aura>;
-	type GasLimitPovSizeRatio = GasLimitPovSizeRatio;
-	type GasLimitStorageGrowthRatio = GasLimitStorageGrowthRatio;
-	type Timestamp = Timestamp;
-	type CreateOriginFilter = ();
-	type CreateInnerOriginFilter = ();
-	type WeightInfo = pallet_evm::weights::SubstrateWeight<Self>;
-}
-
-impl pallet_evm_chain_id::Config for Runtime {}
-
-parameter_types! {
-	pub const PostBlockAndTxnHashes: pallet_ethereum::PostLogContent = pallet_ethereum::PostLogContent::BlockAndTxnHashes;
-}
-
-impl pallet_ethereum::Config for Runtime {
-	type RuntimeEvent = RuntimeEvent;
-	type StateRoot = pallet_ethereum::IntermediateStateRoot<<Runtime as frame_system::Config>::Version>;
-	type PostLogContent = PostBlockAndTxnHashes;
-	type ExtraDataLength = ConstU32<30>;
-}
-
-parameter_types! {
-	pub DefaultBaseFeePerGas: U256 = U256::from(1_000_000_000u64);
-	pub DefaultElasticity: Permill = Permill::from_parts(125_000);
-}
-pub struct BaseFeeThreshold;
-impl pallet_base_fee::BaseFeeThreshold for BaseFeeThreshold {
-	fn lower() -> Permill {
-		Permill::zero()
-	}
-	fn ideal() -> Permill {
-		Permill::from_parts(500_000)
-	}
-	fn upper() -> Permill {
-		Permill::from_parts(1_000_000)
-	}
-}
-impl pallet_base_fee::Config for Runtime {
-	type RuntimeEvent = RuntimeEvent;
-	type Threshold = BaseFeeThreshold;
-	type DefaultBaseFeePerGas = DefaultBaseFeePerGas;
-	type DefaultElasticity = DefaultElasticity;
 }

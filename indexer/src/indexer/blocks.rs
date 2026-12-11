@@ -1,5 +1,5 @@
 use super::{events, NodeClient};
-use crate::db::queries;
+use crate::db::queries::{self, BlockTally};
 use crate::db::sqlx_compat::PgPool;
 use crate::decode;
 use crate::notifications::NotificationService;
@@ -7,6 +7,8 @@ use anyhow::Result;
 use std::collections::HashMap;
 use subxt::blocks::Block;
 use subxt::events::Phase;
+use subxt::ext::codec::Decode;
+use subxt::utils::{AccountId32, MultiAddress};
 use subxt::SubstrateConfig;
 use tokio::sync::broadcast;
 
@@ -18,10 +20,6 @@ pub async fn process_block(
 ) -> Result<()> {
     let block_number = block.number() as i64;
     let block_hash = format!("{:?}", block.hash());
-    let header = block.header();
-    let parent_hash = format!("{:?}", header.parent_hash);
-    let state_root = format!("{:?}", header.state_root);
-    let extrinsics_root = format!("{:?}", header.extrinsics_root);
 
     let extrinsics = block.extrinsics().await?;
     let block_events = block.events().await?;
@@ -59,59 +57,76 @@ pub async fn process_block(
         }
     }
 
+    // Decode every event once; the tally and the routing below both use it.
+    let mut decoded = Vec::new();
+    for (idx, ev) in block_events.iter().enumerate() {
+        let ev = match ev {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::warn!("Failed to decode event {} in block {}: {}", idx, block_number, e);
+                continue;
+            }
+        };
+        let pallet = ev.pallet_name().to_string();
+        let method = ev.variant_name().to_string();
+        let fields = match ev.field_values() {
+            Ok(f) => f,
+            Err(e) => {
+                tracing::warn!(
+                    "Failed to decode fields for {}.{} in block {}: {}",
+                    pallet, method, block_number, e
+                );
+                continue;
+            }
+        };
+        let phase_idx = match ev.phase() {
+            Phase::ApplyExtrinsic(i) => Some(i),
+            _ => None,
+        };
+        decoded.push((idx as i32, pallet, method, phase_idx, fields));
+    }
+
+    let ext_hashes: HashMap<u32, String> =
+        extrinsics.iter().map(|e| (e.index(), format!("{:?}", e.hash()))).collect();
+    let signed: Vec<_> = extrinsics.iter().filter(|e| e.is_signed()).collect();
+
+    let tally = tally_block(&decoded, &signed, &success_by_index);
     let extrinsic_count = extrinsics.len() as i32;
     let event_count = block_events.len() as i32;
 
-    queries::insert_block(
-        pool,
-        block_number,
-        &block_hash,
-        &parent_hash,
-        &state_root,
-        &extrinsics_root,
-        extrinsic_count,
-        event_count,
-        timestamp_ms,
-    )
-    .await?;
+    queries::insert_block(pool, block_number, &block_hash, extrinsic_count, event_count, timestamp_ms, &tally).await?;
 
-    for ext in extrinsics.iter() {
+    for ext in &signed {
         let idx = ext.index();
-        let ext_hash = format!("{:?}", ext.hash());
         let pallet = ext.pallet_name().unwrap_or("Unknown").to_string();
         let method = ext.variant_name().unwrap_or("unknown").to_string();
-        let signer = signer_hex(&ext);
         let success = success_by_index.get(&idx).copied().unwrap_or(true);
-        let call_fields = ext.field_values().ok();
-        let args = call_fields.as_ref().map(decode::composite_to_json);
+        let Some(signer) = signer_ss58(ext) else { continue };
 
-        queries::insert_extrinsic(
+        queries::insert_transaction(
             pool,
             block_number,
-            &block_hash,
             idx as i32,
-            &ext_hash,
-            &pallet,
-            &method,
-            signer.as_deref(),
-            None, // nonce: not exposed by dynamic decoding of transaction extensions
+            &ext_hashes[&idx],
+            &signer,
+            &format!("{pallet}.{method}"),
             success,
-            args,
         )
         .await?;
 
         // `AwarizonState.update_wallet_index`'s targeting fields
-        // (wallet_age_days/activity_count/category_history/region_code) are
-        // call arguments, not `WalletIndexUpdated` event fields — that event
+        // (category_history/region_code) are call arguments, not `WalletIndexUpdated` event fields — that event
         // only carries the wallet address — so this is indexed from the
-        // extrinsic here rather than through the generic per-event routing
-        // in `events::route_event`.
+        // extrinsic here rather than through the per-event routing.
         if success && pallet == "AwarizonState" && method == "update_wallet_index" {
-            if let (Some(fields), Some(wallet)) = (call_fields.as_ref(), signer.as_deref()) {
-                let wallet_age_days = decode::field_u32(fields, "wallet_age_days").unwrap_or(0);
-                let activity_count = decode::field_u32(fields, "activity_count").unwrap_or(0);
-                let region_code = decode::field_u8(fields, "region_code").unwrap_or(0);
-                let category_history: Vec<i32> = decode::field_u8_vec(fields, "category_history")
+            if let Ok(fields) = ext.field_values() {
+                // Age and activity are no longer self-reported: the chain
+                // computes them (days since opt-in, account nonce) when it
+                // matches targeting. The columns are kept, zeroed.
+                let wallet_age_days = 0u32;
+                let activity_count = 0u32;
+                let region_code = decode::field_u8(&fields, "region_code").unwrap_or(0);
+                let category_history: Vec<i32> = decode::field_u8_vec(&fields, "category_history")
                     .unwrap_or_default()
                     .iter()
                     .map(|&c| c as i32)
@@ -119,7 +134,7 @@ pub async fn process_block(
 
                 queries::upsert_wallet_index(
                     pool,
-                    wallet,
+                    &signer,
                     wallet_age_days as i32,
                     activity_count as i32,
                     &category_history,
@@ -138,54 +153,18 @@ pub async fn process_block(
         }
     }
 
-    for (idx, ev) in block_events.iter().enumerate() {
-        let ev = match ev {
-            Ok(e) => e,
-            Err(e) => {
-                tracing::warn!("Failed to decode event {} in block {}: {}", idx, block_number, e);
-                continue;
-            }
-        };
-
-        let pallet = ev.pallet_name().to_string();
-        let method = ev.variant_name().to_string();
-        let fields = match ev.field_values() {
-            Ok(f) => f,
-            Err(e) => {
-                tracing::warn!(
-                    "Failed to decode fields for {}.{} in block {}: {}",
-                    pallet, method, block_number, e
-                );
-                continue;
-            }
-        };
-
-        let extrinsic_hash = match ev.phase() {
-            Phase::ApplyExtrinsic(i) => extrinsics.iter().find(|e| e.index() == i).map(|e| format!("{:?}", e.hash())),
-            _ => None,
-        };
-
-        queries::insert_event(
-            pool,
-            block_number,
-            &block_hash,
-            idx as i32,
-            &pallet,
-            &method,
-            Some(decode::composite_to_json(&fields)),
-        )
-        .await?;
-
+    // Only events with a domain table are stored; the rest live on the node.
+    for (idx, pallet, method, phase_idx, fields) in &decoded {
+        let extrinsic_hash = phase_idx.and_then(|i| ext_hashes.get(&i)).map(String::as_str);
         events::route_event(
             pool,
             notifier,
             block_number,
-            &block_hash,
-            idx as i32,
-            extrinsic_hash.as_deref(),
-            &pallet,
-            &method,
-            &fields,
+            *idx,
+            extrinsic_hash,
+            pallet,
+            method,
+            fields,
             timestamp_ms,
         )
         .await?;
@@ -199,23 +178,66 @@ pub async fn process_block(
         "blockHash": block_hash,
         "extrinsicCount": extrinsic_count,
         "eventCount": event_count,
+        "transactionCount": tally.transactions,
         "timestamp": timestamp_ms,
     }));
 
     Ok(())
 }
 
-/// Was `signer_ss58`, decoding via `MultiAddress::<AccountId32, ()>::decode`
-/// — that assumed the runtime's old `Address = MultiAddress<AccountId32, ()>`
-/// wire shape (an enum discriminant byte, then 32 id bytes). The runtime's
-/// `Address` is now just `AccountId` directly (`runtime/src/lib.rs`: `pub
-/// type Address = AccountId;`, no MultiAddress wrapper at all), so the raw
-/// address bytes are the account's 20 bytes with nothing to unwrap.
-fn signer_hex(ext: &subxt::blocks::ExtrinsicDetails<SubstrateConfig, NodeClient>) -> Option<String> {
+/// SS58 address of a signed extrinsic's sender. The runtime's `Address` is
+/// `MultiAddress<AccountId32, ()>`; only the `Id` variant names an account.
+fn signer_ss58(ext: &subxt::blocks::ExtrinsicDetails<SubstrateConfig, NodeClient>) -> Option<String> {
     if !ext.is_signed() {
         return None;
     }
-    let bytes = ext.address_bytes()?;
-    let addr: [u8; 20] = bytes.get(..20)?.try_into().ok()?;
-    Some(format!("0x{}", hex::encode(addr)))
+    let mut bytes = ext.address_bytes()?;
+    match MultiAddress::<AccountId32, ()>::decode(&mut bytes).ok()? {
+        MultiAddress::Id(id) => Some(id.to_string()),
+        _ => None,
+    }
+}
+
+type DecodedEvent = (i32, String, String, Option<u32>, scale_value::Composite<u32>);
+
+/// Counts what this block adds to the day's totals in `daily_stats`.
+fn tally_block(
+    events: &[DecodedEvent],
+    signed: &[subxt::blocks::ExtrinsicDetails<SubstrateConfig, NodeClient>],
+    success_by_index: &HashMap<u32, bool>,
+) -> BlockTally {
+    let mut t = BlockTally {
+        transactions: signed.len() as i32,
+        failed_transactions: signed
+            .iter()
+            .filter(|e| success_by_index.get(&e.index()) == Some(&false))
+            .count() as i32,
+        ..Default::default()
+    };
+
+    // A multi-hop swap also emits one Swapped per hop; count it once.
+    let multi_hop_exts: std::collections::HashSet<u32> = events
+        .iter()
+        .filter(|(_, p, m, _, _)| p == "AwarizonDex" && m == "MultiHopSwapped")
+        .filter_map(|(_, _, _, phase, _)| *phase)
+        .collect();
+
+    for (_, pallet, method, phase, fields) in events {
+        match (pallet.as_str(), method.as_str()) {
+            ("Balances", "Transfer") => {
+                t.transfers += 1;
+                t.transfer_volume = t.transfer_volume.saturating_add(decode::field_u128(fields, "amount").unwrap_or(0));
+            }
+            ("System", "NewAccount") => t.new_accounts += 1,
+            ("AwarizonState", "AppDelivered") => t.deliveries += 1,
+            ("AwarizonState", "EngagementSubmitted") => t.engagements += 1,
+            ("AwarizonState", "RewardClaimed") => {
+                t.rewards_claimed = t.rewards_claimed.saturating_add(decode::field_u128(fields, "amount").unwrap_or(0));
+            }
+            ("AwarizonDex", "MultiHopSwapped") => t.swaps += 1,
+            ("AwarizonDex", "Swapped") if !phase.is_some_and(|i| multi_hop_exts.contains(&i)) => t.swaps += 1,
+            _ => {}
+        }
+    }
+    t
 }

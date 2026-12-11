@@ -36,9 +36,9 @@ interface TxTypeBadgeProps {
 
 export function TxTypeBadge({ type, size = 'sm' }: TxTypeBadgeProps) {
   const cls = TYPE_COLORS[type] ?? 'bg-awz-surface text-awz-muted border-awz-border'
-  const sizeCls = size === 'xs' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2.5 py-0.5 text-[10px]'
+  const sizeCls = size === 'xs' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs'
   return (
-    <span className={`inline-flex items-center ${sizeCls} rounded-full font-mono font-semibold uppercase tracking-wider border ${cls}`}>
+    <span className={`inline-flex items-center ${sizeCls} rounded-full font-sans font-semibold border ${cls}`}>
       {type}
     </span>
   )

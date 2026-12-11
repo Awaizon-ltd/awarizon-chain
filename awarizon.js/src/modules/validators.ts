@@ -3,7 +3,7 @@ import type { SigningSource } from '../utils'
 import {
   getValidatorCount, getValidatorPerformance,
   buildRegisterValidator, buildDelegateStake, buildUndelegateStake,
-  buildUpdatePerformance,
+  buildUnregisterValidator, buildWithdrawUnbondedStake,
   buildSetCommission, buildClaimValidatorReward, buildClaimDelegationReward,
   buildClaimAllDelegationRewards, buildClaimSlashCompensation,
   buildSetRewardDestination, buildClearRewardDestination,
@@ -212,16 +212,16 @@ export class ValidatorsModule {
     return submitAndWait(extrinsic, this.pair, this.api)
   }
 
-  async updatePerformance(params: {
-    uptime: number
-    finality: number
-    blocksProduced: number
-  }): Promise<TxResult> {
+  // Stop validating. Self-stake unbonds over 7 days; then call withdrawUnbonded().
+  async unregister(): Promise<TxResult> {
     if (!this.pair) throw AwarizonError.notSigned()
-    const extrinsic = buildUpdatePerformance(
-      this.api, this.pair.address, params.uptime, params.finality, params.blocksProduced
-    )
-    return submitAndWait(extrinsic, this.pair, this.api)
+    return submitAndWait(buildUnregisterValidator(this.api), this.pair, this.api)
+  }
+
+  // Withdraw undelegated or unregistered stake whose unbonding period is over.
+  async withdrawUnbonded(): Promise<TxResult> {
+    if (!this.pair) throw AwarizonError.notSigned()
+    return submitAndWait(buildWithdrawUnbondedStake(this.api), this.pair, this.api)
   }
 
   async setCommission(commission: number): Promise<TxResult> {

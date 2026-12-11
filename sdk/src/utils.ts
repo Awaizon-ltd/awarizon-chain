@@ -1,3 +1,4 @@
+import { isAwarizonAddress } from './pq'
 import { RIZ } from './constants'
 
 // 18 decimals (was 12) — matches RIZ's new value in constants.ts.
@@ -39,10 +40,10 @@ export function generateCampaignId(manifestHash: string): string {
   return '0x' + hashPart + timestamp
 }
 
-// Was an SS58 length heuristic (46-48 chars) — accounts are H160/0x-hex
-// now, so this checks that shape instead: "0x" + 40 hex chars.
+// Accounts are AccountId32 = blake2_256(ML-DSA-65 public key): a valid
+// SS58 address with prefix 42, or a 0x-prefixed 32-byte account id.
 export function isValidAddress(address: string): boolean {
-  return /^0x[0-9a-fA-F]{40}$/.test(address)
+  return isAwarizonAddress(address)
 }
 
 // Format a block count to a human-readable time estimate (3s block time)

@@ -1,4 +1,3 @@
-use crate::eth::EthConfiguration;
 use sc_cli::RunCmd;
 
 #[derive(Debug, clap::Parser)]
@@ -8,17 +7,18 @@ pub struct Cli {
 
 	#[clap(flatten)]
 	pub run: RunCmd,
-
-	#[command(flatten)]
-	pub eth: EthConfiguration,
 }
 
 #[derive(Debug, clap::Subcommand)]
 #[allow(clippy::large_enum_variant)]
 pub enum Subcommand {
-	/// Key management cli utilities
+	/// Key management cli utilities (validator session keys: sr25519/ed25519)
 	#[command(subcommand)]
 	Key(sc_cli::KeySubcommand),
+
+	/// Post-quantum (ML-DSA-65) account key utilities
+	#[command(subcommand)]
+	PqKey(crate::pq_key::PqKeyCmd),
 
 	/// Build a chain specification.
 	BuildSpec(sc_cli::BuildSpecCmd),

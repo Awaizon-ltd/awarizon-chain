@@ -115,6 +115,63 @@ pub async fn get_recent_transactions(
     Ok(Json(result))
 }
 
+// GET /tx/{hash} — a user transaction by hash: which block it landed in, who
+// signed it, what it called and whether it succeeded.
+pub async fn get_transaction_by_hash(
+    State(state): State<AppState>,
+    Path(hash): Path<String>,
+) -> Result<Json<Value>, StatusCode> {
+    queries::get_transaction_by_hash(&state.pool, &hash)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+#[derive(Deserialize)]
+pub struct OffsetParams {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+// GET /accounts/{address}/transactions — transactions this address signed.
+pub async fn get_account_transactions(
+    State(state): State<AppState>,
+    Path(address): Path<String>,
+    Query(params): Query<OffsetParams>,
+) -> Result<Json<Value>, StatusCode> {
+    let limit = params.limit.unwrap_or(20).min(100);
+    let offset = params.offset.unwrap_or(0).max(0);
+    queries::get_transactions_by_signer(&state.pool, &address, limit, offset)
+        .await
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+#[derive(Deserialize)]
+pub struct DailyParams {
+    pub days: Option<i64>,
+}
+
+// GET /stats/daily?days=30 — per-day activity for charts, newest first.
+pub async fn get_daily_stats(
+    State(state): State<AppState>,
+    Query(params): Query<DailyParams>,
+) -> Result<Json<Value>, StatusCode> {
+    let days = params.days.unwrap_or(30).clamp(1, 366);
+    let cache_key = format!("idx:stats:daily:{days}");
+    if let Some(cached) = state.cache.get::<Value>(&cache_key).await {
+        CACHE_HITS.inc();
+        return Ok(Json(cached));
+    }
+    CACHE_MISSES.inc();
+
+    let rows = queries::get_daily_stats(&state.pool, days).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let result = serde_json::json!({ "days": rows });
+    let _ = state.cache.set(&cache_key, &result, ttl::STATS).await;
+    Ok(Json(result))
+}
+
 // GET /dex/pools — all pools with current state (pallet_awarizon_dex).
 pub async fn get_dex_pools(State(state): State<AppState>) -> Result<Json<Value>, StatusCode> {
     let cache_key = keys::dex_pools();

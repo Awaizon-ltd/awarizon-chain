@@ -1,9 +1,8 @@
 import { u8aToHex } from '@polkadot/util'
+import type { PqKeypair } from '@awarizon/sdk'
 import { Provider } from './Provider'
-import type { KeyringPair }
-  from '@polkadot/keyring/types'
 import { AwarizonError } from './errors'
-import { isKeyringPair, type InjectedSigner, type SigningSource } from './utils'
+import { isLocalKeypair, type InjectedSigner, type SigningSource } from './utils'
 
 export class Signer extends Provider {
   private _source: SigningSource
@@ -19,17 +18,17 @@ export class Signer extends Provider {
   // Internal factory — called by Wallet.connect()
   static async _create(
     endpoint: string,
-    pair: KeyringPair
+    keypair: PqKeypair
   ): Promise<Signer> {
-    const signer = new Signer(endpoint, pair)
+    const signer = new Signer(endpoint, keypair)
     await signer._connect()
     return signer
   }
 
-  // Connect using a browser-extension account (Polkadot.js, Talisman,
-  // SubWallet, ...) — signs via the extension's injected signer instead
-  // of a local keypair. `injectedSigner` is the `signer` field from
-  // `web3FromAddress(address)` (@polkadot/extension-dapp).
+  // Connect using a browser-extension account (the Awarizon wallet, or any
+  // injected signer) instead of a local key pair. `injectedSigner` is the
+  // `signer` field from `web3FromAddress(address)` (@polkadot/extension-dapp).
+  // Its signPayload must return a SCALE-encoded PqSignature (ML-DSA-65).
   static async fromInjected(
     endpoint: string,
     address: string,
@@ -52,26 +51,30 @@ export class Signer extends Provider {
     return this._source.address
   }
 
-  // Only available for local (mnemonic) wallets — a browser extension
-  // never exposes its raw keypair.
-  getPair(): KeyringPair | null {
-    return isKeyringPair(this._source) ? this._source : null
+  // The local ML-DSA key pair, or null for browser-extension accounts
+  // (an extension never exposes its keys).
+  getKeypair(): PqKeypair | null {
+    return isLocalKeypair(this._source) ? this._source : null
   }
 
-  // Sign a raw message. Only supported for local (mnemonic) wallets —
-  // extension-backed signers must use their own signRaw flow, which is
-  // async and out of scope here.
-  signMessage(message: string): string {
-    const pair = this.getPair()
-    if (!pair) {
+  /** @deprecated Use getKeypair(). Accounts are ML-DSA-65 now, not KeyringPairs. */
+  getPair(): PqKeypair | null {
+    return this.getKeypair()
+  }
+
+  // Sign an off-chain message with the local key; returns the 0x-hex
+  // SCALE-encoded PqSignature over `<Bytes>message</Bytes>`. Verify with
+  // verifyPqMessage from @awarizon/sdk. Extension-backed signers must use
+  // their own signRaw flow.
+  signMessage(message: string | Uint8Array): string {
+    const keypair = this.getKeypair()
+    if (!keypair) {
       throw new AwarizonError(
         'signMessage() requires a local wallet. ' +
         'Browser-extension accounts cannot sign raw messages here.',
         'NOT_SUPPORTED'
       )
     }
-    const bytes = new TextEncoder().encode(message)
-    const sig = pair.sign(bytes)
-    return u8aToHex(sig)
+    return u8aToHex(keypair.signMessage(message))
   }
 }

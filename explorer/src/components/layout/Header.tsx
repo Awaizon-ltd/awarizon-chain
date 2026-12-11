@@ -2,15 +2,14 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { resolveSearch } from '../../hooks/useSearch'
-import { AddChainButton } from '../AddChainButton'
 
 const NAV = [
-  { label: 'Overview', path: '/' },
+  { label: 'Home', path: '/' },
+  { label: 'Blocks', path: '/blocks' },
   { label: 'Tokens', path: '/tokens' },
   { label: 'NFTs', path: '/nfts' },
-  { label: 'Blocks', path: '/blocks' },
+  { label: 'App Campaigns', path: '/campaigns' },
   { label: 'Validators', path: '/validators' },
-  { label: 'Campaigns', path: '/campaigns' },
 ]
 
 /* ── Inline SVG icons ───────────────────────────────────────────── */
@@ -64,7 +63,7 @@ function XIcon() {
 
 /* ── Search field — shared between the inline desktop bar and the ── */
 /* ── mobile drop-down row so the behavior/logic lives in one place ── */
-function SearchField({ autoFocus = false, compact = false }: { autoFocus?: boolean; compact?: boolean }) {
+export function SearchField({ autoFocus = false, compact = false, hero = false }: { autoFocus?: boolean; compact?: boolean; hero?: boolean }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
@@ -86,7 +85,7 @@ function SearchField({ autoFocus = false, compact = false }: { autoFocus?: boole
     setSearching(false)
 
     if (!result) {
-      setSearchError(`No match for "${q}"`)
+      setSearchError(`We couldn't find "${q}". Try a wallet address, a block number or a transaction ID.`)
       return
     }
 
@@ -109,31 +108,38 @@ function SearchField({ autoFocus = false, compact = false }: { autoFocus?: boole
   return (
     <form onSubmit={handleSearch} className="w-full">
       <div className="relative group">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-awz-muted group-focus-within:text-awz-gold transition-colors duration-200">
-          <SearchIcon size={compact ? 15 : 16} />
+        <span className={`absolute z-10 ${hero ? 'left-4' : 'left-3'} top-1/2 -translate-y-1/2 text-awz-muted group-focus-within:text-awz-gold transition-colors duration-200`}>
+          <SearchIcon size={hero ? 20 : compact ? 15 : 16} />
         </span>
         <input
           ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setSearchError(null) }}
-          placeholder={compact ? 'Search address, block, tx hash, .riz name…' : 'Search address, block #, tx hash, or .riz name…'}
+          placeholder={hero ? 'Search a wallet address, transaction, block or .riz name' : 'Search wallet, transaction, block…'}
+          aria-label="Search the Awarizon network"
           className={[
-            'w-full rounded-lg pl-9 pr-4',
-            compact ? 'py-2.5 text-sm' : 'py-2 text-sm',
-            'bg-awz-bg border border-awz-border',
-            'focus:border-awz-gold/60',
-            'text-awz-text placeholder:text-awz-muted/60',
-            'outline-none transition-colors duration-150',
-            'font-mono',
+            'w-full outline-none transition-colors duration-150 font-sans',
+            'text-awz-text placeholder:text-awz-muted/70',
+            hero
+              ? 'rounded-xl pl-12 pr-24 py-4 text-base bg-awz-surface/90 dark:bg-black/60 backdrop-blur border border-awz-border focus:border-awz-lime shadow-lg'
+              : `rounded-lg pl-9 pr-4 ${compact ? 'py-2.5' : 'py-2'} text-sm bg-awz-surface border border-awz-border focus:border-awz-gold/60`,
           ].join(' ')}
         />
-        {searching && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-awz-gold text-xs font-mono animate-pulse">…</span>
+        {hero && (
+          <button
+            type="submit"
+            className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-2 rounded-lg bg-awz-lime text-awz-ink text-sm font-semibold hover:brightness-95 transition"
+          >
+            {searching ? 'Searching…' : 'Search'}
+          </button>
+        )}
+        {searching && !hero && (
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-awz-gold text-xs animate-pulse">…</span>
         )}
       </div>
       {searchError && (
-        <p className="mt-1.5 text-xs font-mono text-awz-red">{searchError}</p>
+        <p className="mt-2 text-sm text-awz-red">{searchError}</p>
       )}
     </form>
   )
@@ -150,35 +156,42 @@ export function Header() {
 
   const isActive = (path: string) =>
     path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)
+  // The home page has its own big search box in the hero.
+  const onHome = location.pathname === '/'
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-awz-bg/95 backdrop-blur-md border-b border-awz-border">
-      {/* thin gold accent line — the one holdover from the old banner's gold identity */}
-      <div className="h-0.5 w-full bg-gradient-to-r from-awz-gold/0 via-awz-gold/70 to-awz-gold/0" />
-
-      <div className="w-full px-4 sm:px-6">
-        <div className="flex items-center gap-3 lg:gap-5 h-16">
+    <header className="sticky top-0 z-50 w-full bg-awz-bg/90 backdrop-blur-md border-b border-awz-border">
+      <div className="max-w-[1480px] mx-auto w-full px-4 sm:px-6">
+        <div className="flex items-center gap-3 lg:gap-6 h-16">
 
           {/* Brand */}
           <Link to="/" className="flex items-center gap-2.5 flex-shrink-0 group">
-            <div className="bg-awz-surface ring-1 ring-awz-gold/30 rounded-lg p-1 group-hover:ring-awz-gold/60 transition-all">
+            <div className="bg-black rounded-lg p-1 ring-1 ring-awz-lime/40 group-hover:ring-awz-lime transition-all">
               <img src="/logo.png" alt="Awarizon" className="h-6 w-6 sm:h-7 sm:w-7 object-contain" />
             </div>
-            <span className="text-awz-gold font-bold text-sm sm:text-lg tracking-[0.15em] font-mono whitespace-nowrap">
-              RIZSCAN
+            <span className="flex flex-col leading-none">
+              <span className="font-extrabold text-base sm:text-lg tracking-tight text-awz-text">
+                RIZ<span className="text-awz-gold">SCAN</span>
+              </span>
+              <span className="hidden sm:block text-[11px] text-awz-muted mt-0.5">Awarizon Explorer</span>
             </span>
           </Link>
 
+          {/* Search — hidden on the home page, where the hero has one */}
+          <div className={`hidden ${onHome ? '' : 'sm:block'} flex-1 max-w-md`}>
+            <SearchField compact />
+          </div>
+
           {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-0.5 flex-shrink-0">
+          <nav className="hidden xl:flex items-center gap-1 flex-shrink-0 ml-auto">
             {NAV.map((item) => (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`px-3 py-1.5 rounded-lg text-sm font-mono tracking-wide transition-all whitespace-nowrap ${
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                   isActive(item.path)
-                    ? 'bg-awz-gold/15 text-awz-gold font-semibold'
-                    : 'text-awz-muted hover:text-awz-text hover:bg-awz-surface'
+                    ? 'text-awz-gold bg-awz-lime/10'
+                    : 'text-awz-text/80 hover:text-awz-text hover:bg-awz-surface'
                 }`}
               >
                 {item.label}
@@ -186,39 +199,32 @@ export function Header() {
             ))}
           </nav>
 
-          {/* Search — fills remaining space on sm+, hidden on xs (toggled below) */}
-          <div className="hidden sm:block flex-1 max-w-sm ml-auto">
-            <SearchField compact />
-          </div>
-
           {/* Right-side actions */}
-          <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto sm:ml-0">
-            <div className="hidden md:block">
-              <AddChainButton variant="card" showCopyRpc={false} />
-            </div>
-
+          <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto xl:ml-0">
             <button
               onClick={toggle}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-lg text-awz-muted hover:text-awz-gold hover:bg-awz-surface transition-all"
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-awz-surface border border-awz-border text-awz-text hover:text-awz-gold hover:border-awz-gold/50 transition-all"
             >
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
 
             {/* mobile-only search trigger */}
-            <button
-              onClick={() => setMobileSearchOpen((o) => !o)}
-              aria-label="Toggle search"
-              className="sm:hidden p-2 rounded-lg text-awz-muted hover:text-awz-gold transition-all"
-            >
-              <SearchIcon size={18} />
-            </button>
+            {!onHome && (
+              <button
+                onClick={() => setMobileSearchOpen((o) => !o)}
+                aria-label="Toggle search"
+                className="sm:hidden h-9 w-9 flex items-center justify-center rounded-lg text-awz-muted hover:text-awz-gold transition-all"
+              >
+                <SearchIcon size={18} />
+              </button>
+            )}
 
-            {/* hamburger — covers nav below xl, and wallet/search below their breakpoints too */}
             <button
               onClick={() => setMobileOpen((o) => !o)}
               aria-label="Toggle menu"
-              className="xl:hidden p-2 rounded-lg text-awz-muted hover:text-awz-text transition-all"
+              className="xl:hidden h-9 w-9 flex items-center justify-center rounded-lg text-awz-muted hover:text-awz-text transition-all"
             >
               {mobileOpen ? <XIcon /> : <MenuIcon />}
             </button>
@@ -226,14 +232,14 @@ export function Header() {
         </div>
 
         {/* mobile search row */}
-        {mobileSearchOpen && (
+        {mobileSearchOpen && !onHome && (
           <div className="sm:hidden pb-3 -mt-1">
             <SearchField autoFocus compact />
           </div>
         )}
       </div>
 
-      {/* Drop-down panel — nav links (below xl) + wallet button (below md) */}
+      {/* Drop-down nav below xl */}
       <div
         className={`xl:hidden absolute left-0 right-0 top-full bg-awz-bg border-b border-awz-border shadow-2xl transition-all duration-200 ease-out ${
           mobileOpen ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-2 pointer-events-none'
@@ -244,9 +250,9 @@ export function Header() {
             <Link
               key={item.path}
               to={item.path}
-              className={`px-4 py-3 rounded-lg text-sm font-mono transition-all ${
+              className={`px-4 py-3 rounded-lg text-sm font-medium transition-all ${
                 isActive(item.path)
-                  ? 'bg-awz-gold/10 text-awz-gold font-semibold'
+                  ? 'bg-awz-lime/10 text-awz-gold'
                   : 'text-awz-text hover:bg-awz-surface hover:text-awz-gold'
               }`}
             >
@@ -254,9 +260,6 @@ export function Header() {
             </Link>
           ))}
         </nav>
-        <div className="md:hidden px-4 pb-4">
-          <AddChainButton variant="card" />
-        </div>
       </div>
     </header>
   )

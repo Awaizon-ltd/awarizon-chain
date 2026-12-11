@@ -20,7 +20,7 @@ export function BlockRow({ number, hash, timestamp }: BlockRowProps) {
       <div className="hidden sm:grid grid-cols-[auto_1fr_auto] gap-4 items-center">
         <div className="flex items-center gap-2.5">
           <span className="w-2 h-2 rounded-full bg-awz-gold/60 flex-shrink-0" />
-          <span className="font-mono text-awz-text text-sm tabular-nums font-medium">
+          <span className="font-sans text-awz-text text-sm tabular-nums font-medium">
             #{number.toLocaleString()}
           </span>
         </div>
@@ -35,7 +35,7 @@ export function BlockRow({ number, hash, timestamp }: BlockRowProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-awz-gold/60 flex-shrink-0" />
-            <span className="font-mono text-awz-text text-sm font-medium tabular-nums">
+            <span className="font-sans text-awz-text text-sm font-medium tabular-nums">
               #{number.toLocaleString()}
             </span>
           </div>

@@ -3,7 +3,7 @@ interface ButtonProps {
   onClick?: () => void
   disabled?: boolean
   loading?: boolean
-  variant?: 'primary' | 'secondary' | 'danger'
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
   size?: 'sm' | 'md' | 'lg'
   fullWidth?: boolean
   className?: string
@@ -15,17 +15,18 @@ export default function Button({
   fullWidth, className = '',
 }: ButtonProps) {
   const variants = {
-    primary: `bg-yellow-400 hover:bg-yellow-500
-      text-black font-bold shadow-yellow`,
+    primary: `bg-dev-lime hover:brightness-95 active:brightness-90
+      text-dev-ink font-semibold shadow-yellow`,
     secondary: `bg-dev-surface hover:bg-dev-surface2
-      text-white border border-dev-border`,
+      text-dev-text border border-dev-border`,
     danger: `bg-red-500/10 hover:bg-red-500/20
-      text-red-400 border border-red-500/30`,
+      text-red-600 dark:text-red-400 border border-red-500/30`,
+    ghost: `text-yellow-400 hover:bg-yellow-400/10`,
   }
   const sizes = {
-    sm: 'text-xs px-3 py-1.5 rounded-lg',
-    md: 'text-sm px-4 py-2.5 rounded-xl',
-    lg: 'text-base px-6 py-3 rounded-xl',
+    sm: 'text-sm px-3 py-1.5 rounded-full',
+    md: 'text-sm px-5 py-2.5 rounded-full',
+    lg: 'text-base px-6 py-3 rounded-full',
   }
 
   return (
@@ -34,7 +35,7 @@ export default function Button({
       disabled={disabled || loading}
       className={`
         inline-flex items-center justify-center
-        gap-2 font-semibold transition-all
+        gap-2 font-semibold transition-all whitespace-nowrap
         disabled:opacity-40 disabled:cursor-not-allowed
         ${variants[variant]} ${sizes[size]}
         ${fullWidth ? 'w-full' : ''}

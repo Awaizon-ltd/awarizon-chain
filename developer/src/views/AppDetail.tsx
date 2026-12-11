@@ -1,5 +1,6 @@
 'use client'
 
+import { categoryLabel } from '../constants'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
@@ -102,7 +103,7 @@ export default function AppDetail() {
 
   if (loading) {
     return (
-      <div className="glass rounded-xl p-12 text-center text-[#888]">
+      <div className="glass rounded-xl p-12 text-center text-dev-muted">
         Loading app...
       </div>
     )
@@ -111,7 +112,7 @@ export default function AppDetail() {
   if (!app) {
     return (
       <div className="glass rounded-xl p-12 text-center">
-        <Search className="w-12 h-12 mx-auto mb-4 text-[#444]" />
+        <Search className="w-12 h-12 mx-auto mb-4 text-dev-faint" />
         <h2 className="font-bold text-lg mb-2">App not found</h2>
         <Button onClick={() => router.push('/apps')}>
           Back to My Apps
@@ -134,7 +135,7 @@ export default function AppDetail() {
       <Link
         href="/apps"
         className="inline-flex items-center gap-1.5 text-sm
-          text-[#888] hover:text-white"
+          text-dev-muted hover:text-dev-text"
       >
         <ArrowLeft className="w-4 h-4" /> Back to My Apps
       </Link>
@@ -149,18 +150,18 @@ export default function AppDetail() {
               <img src={manifest.media.icon} alt=""
                 className="w-full h-full object-cover" />
             ) : (
-              <AppWindow className="w-7 h-7 text-[#555]" />
+              <AppWindow className="w-7 h-7 text-dev-faint" />
             )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-2xl font-black truncate">
-                {manifest?.name ?? 'Untitled App'}
+              <h1 className="text-[28px] leading-tight font-semibold truncate">
+                {manifest?.name ?? 'Untitled app'}
               </h1>
-              <Badge label={app.category} variant="yellow" />
+              <Badge label={categoryLabel(app.category)} variant="yellow" />
             </div>
-            <p className="font-mono text-xs text-[#555] truncate">
-              {app.manifestHash}
+            <p className="text-sm text-dev-muted truncate">
+              {manifest?.shortDescription ?? ''}
             </p>
           </div>
         </div>
@@ -174,14 +175,14 @@ export default function AppDetail() {
             </a>
           )}
           <Link href={`/campaigns/create?manifestHash=${app.manifestHash}`}>
-            <Button>+ New Campaign</Button>
+            <Button>Start a campaign</Button>
           </Link>
         </div>
       </div>
 
       {manifest?.description && (
         <div className="glass rounded-xl p-5">
-          <p className="text-sm text-[#ccc]">{manifest.description}</p>
+          <p className="text-sm text-dev-text">{manifest.description}</p>
         </div>
       )}
 
@@ -192,43 +193,47 @@ export default function AppDetail() {
           icon={Megaphone}
         />
         <StatCard
-          label="Active Campaigns"
+          label="Live campaigns"
           value={activeCampaigns}
           icon={TrendingUp}
           accent
         />
         <StatCard
-          label="Total Deliveries"
+          label="People reached"
           value={`${totalDeliveries.toLocaleString()} / ${totalMaxDeliveries.toLocaleString()}`}
           icon={Inbox}
         />
         <StatCard
-          label="Registered"
-          value={`block ${app.registeredAt?.toLocaleString()}`}
+          label="Works on"
+          value={manifest?.app?.platform?.length
+            ? manifest.app.platform.map(p => ({ web: 'Web', android: 'Android', ios: 'iPhone' } as Record<string, string>)[p] ?? p).join(', ')
+            : '—'}
           icon={Hourglass}
         />
       </div>
 
       <div className="glass rounded-xl p-5 space-y-3">
-        <h2 className="font-bold mb-2">Details</h2>
+        <h2 className="font-semibold mb-2">Store listing</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
           <div>
-            <p className="text-[#555] text-xs mb-1">Developer</p>
-            <p className="font-mono text-[#ccc] break-all">{app.developer}</p>
+            <p className="text-dev-faint text-xs mb-1">Published by</p>
+            <p className="text-dev-text">{manifest?.developerName ?? 'You'}</p>
           </div>
-          <div>
-            <p className="text-[#555] text-xs mb-1">Metadata URI</p>
-            <p className="font-mono text-[#ccc] break-all">{app.metadataUri}</p>
-          </div>
+          {manifest?.app?.url && (
+            <div>
+              <p className="text-dev-faint text-xs mb-1">App link</p>
+              <a href={manifest.app.url} target="_blank" rel="noopener noreferrer" className="text-yellow-400 hover:underline break-all">{manifest.app.url}</a>
+            </div>
+          )}
           {manifest?.metadata?.version && (
             <div>
-              <p className="text-[#555] text-xs mb-1">Version</p>
-              <p className="text-[#ccc]">{manifest.metadata.version}</p>
+              <p className="text-dev-faint text-xs mb-1">Version</p>
+              <p className="text-dev-text">{manifest.metadata.version}</p>
             </div>
           )}
           {manifest?.metadata?.tags && manifest.metadata.tags.length > 0 && (
             <div>
-              <p className="text-[#555] text-xs mb-1">Tags</p>
+              <p className="text-dev-faint text-xs mb-1">Keywords</p>
               <div className="flex flex-wrap gap-1.5">
                 {manifest.metadata.tags.map(tag => (
                   <Badge key={tag} label={tag} />
@@ -243,16 +248,16 @@ export default function AppDetail() {
         <h2 className="font-bold mb-3">Campaigns for this app</h2>
 
         {campaignsLoading ? (
-          <div className="glass rounded-xl p-8 text-center text-[#888] text-sm">
+          <div className="glass rounded-xl p-8 text-center text-dev-muted text-sm">
             Loading campaigns...
           </div>
         ) : campaigns.length === 0 ? (
           <div className="glass rounded-xl p-8 text-center">
-            <p className="text-[#888] text-sm mb-4">
+            <p className="text-dev-muted text-sm mb-4">
               No campaigns for this app yet
             </p>
             <Link href={`/campaigns/create?manifestHash=${app.manifestHash}`}>
-              <Button size="sm">Create Campaign</Button>
+              <Button size="sm">Start a campaign</Button>
             </Link>
           </div>
         ) : (
@@ -269,7 +274,7 @@ export default function AppDetail() {
                   <p className="font-mono text-sm text-yellow-400 truncate">
                     {c.campaignId?.slice(0, 20)}...
                   </p>
-                  <p className="text-xs text-[#555] mt-1">
+                  <p className="text-xs text-dev-faint mt-1">
                     {c.currentDeliveries?.toLocaleString() ?? 0} /{' '}
                     {c.maxDeliveries?.toLocaleString() ?? 0} deliveries
                   </p>

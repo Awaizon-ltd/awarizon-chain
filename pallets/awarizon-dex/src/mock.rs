@@ -22,7 +22,7 @@ impl frame_system::Config for Test {
     type AccountData = pallet_balances::AccountData<u128>;
 }
 
-const RIZ: u128 = 1_000_000_000_000u128;
+const RIZ: u128 = pallet_awarizon_types::RIZ;
 
 parameter_types! {
     pub const ExistentialDeposit: u128 = 1;
@@ -95,9 +95,9 @@ pub fn new_test_ext() -> sp_io::TestExternalities {
     let mut t = frame_system::GenesisConfig::<Test>::default().build_storage().unwrap();
     pallet_balances::GenesisConfig::<Test> {
         balances: vec![
-            (1u64, 1_000_000_000_000_000_000u128),
-            (2u64, 1_000_000_000_000_000_000u128),
-            (3u64, 1_000_000_000_000_000_000u128),
+            (1u64, 1_000_000 * RIZ),
+            (2u64, 1_000_000 * RIZ),
+            (3u64, 1_000_000 * RIZ),
         ],
         ..Default::default()
     }

@@ -1,7 +1,7 @@
 use crate::{mock::*, types::*, Error, LPBalances, Pools, ProtocolFeeDestination};
 use frame_support::{assert_noop, assert_ok};
 
-const RIZ: u128 = 1_000_000_000_000u128;
+const RIZ: u128 = pallet_awarizon_types::RIZ;
 
 fn create_token(id: u32, admin: u64) {
     assert_ok!(Assets::force_create(RuntimeOrigin::root(), id.into(), admin, true, 1));
@@ -295,5 +295,66 @@ fn set_fee_destination_requires_root() {
         );
         assert_ok!(AwarizonDex::set_fee_destination(RuntimeOrigin::root(), FeeDestination::Treasury));
         assert_eq!(ProtocolFeeDestination::<Test>::get(), FeeDestination::Treasury);
+    });
+}
+
+// ---- 18-decimal overflow safety --------------------------------------------
+
+#[test]
+fn math_helpers_do_not_overflow_at_18_decimals() {
+    let big = 500_000_000 * RIZ; // 5e26 planck: half the supply
+    // big * big = 2.5e53 overflows u128; the helpers must not.
+    assert_eq!(crate::sqrt_product(big, big), big);
+    assert_eq!(crate::mul_div(big, big, big), Some(big));
+    assert_eq!(crate::mul_div(1, 1, 0), None);
+    assert_eq!(crate::mul_div_up(10, 1, 3), Some(4));
+}
+
+#[test]
+fn large_pool_create_swap_and_withdraw_are_exact() {
+    new_test_ext().execute_with(|| {
+        let side = 100_000 * RIZ; // product 1e46 would overflow u128
+        create_token(1, 1);
+        mint_token(1, 1, 1, 2 * side);
+        mint_token(1, 1, 2, 2 * side);
+        assert_ok!(AwarizonDex::create_pool(
+            RuntimeOrigin::signed(1),
+            Asset::Native,
+            Asset::Token(1),
+            side,
+            side,
+            100,
+        ));
+        let pool_id = PoolId::new(Asset::Native, Asset::Token(1));
+        let pool = Pools::<Test>::get(&pool_id).unwrap();
+        // LP supply is sqrt(side * side), not a saturated u128::MAX root.
+        assert_eq!(pool.lp_total_supply, side);
+
+        // A 1,000-token swap returns a sane amount: below the input, above 95% of it.
+        let before = Balances::free_balance(2);
+        assert_ok!(AwarizonDex::swap_exact_in(
+            RuntimeOrigin::signed(2),
+            Asset::Token(1),
+            Asset::Native,
+            1_000 * RIZ,
+            0,
+            100,
+        ));
+        let got = Balances::free_balance(2) - before;
+        assert!(got < 1_000 * RIZ && got > 950 * RIZ, "got {got}");
+
+        // Withdrawing all provider LP returns nearly the whole pool.
+        let lp = LPBalances::<Test>::get(1u64, &pool_id);
+        assert_ok!(AwarizonDex::remove_liquidity(
+            RuntimeOrigin::signed(1),
+            Asset::Native,
+            Asset::Token(1),
+            lp,
+            0,
+            0,
+            100,
+        ));
+        let after = Pools::<Test>::get(&pool_id).unwrap();
+        assert!(after.reserve_a < side / 1_000_000_000, "reserve_a left {}", after.reserve_a);
     });
 }

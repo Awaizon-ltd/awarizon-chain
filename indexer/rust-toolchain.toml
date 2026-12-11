@@ -1,0 +1,5 @@
+# The indexer is a separate Cargo workspace. It needs newer Rust (async-graphql
+# requires 1.89+) than the chain pin in ../rust-toolchain.toml.
+[toolchain]
+channel = "stable"
+profile = "minimal"

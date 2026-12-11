@@ -95,32 +95,37 @@ export default function Campaigns() {
 
       <div className="flex flex-col sm:flex-row
         sm:items-center sm:justify-between gap-3">
-        <h1 className="text-2xl font-black">
-          Campaigns
-        </h1>
+        <div>
+          <h1 className="text-[28px] leading-tight font-semibold">
+            Campaigns
+          </h1>
+          <p className="text-dev-muted text-sm mt-1.5">
+            Each campaign sends one of your apps to the people you choose.
+          </p>
+        </div>
         <Link href="/campaigns/create">
-          <Button fullWidth className="sm:w-auto">+ New Campaign</Button>
+          <Button fullWidth className="sm:w-auto">+ New campaign</Button>
         </Link>
       </div>
 
       {loading ? (
         <div className="glass rounded-xl p-12
-          text-center text-[#888]">
+          text-center text-dev-muted">
           Loading campaigns...
         </div>
       ) : campaigns.length === 0 ? (
         <div className="glass rounded-xl p-12
           text-center">
-          <Megaphone className="w-12 h-12 mx-auto mb-4 text-[#444]" />
+          <Megaphone className="w-12 h-12 mx-auto mb-4 text-dev-faint" />
           <h2 className="font-bold text-lg mb-2">
             No campaigns yet
           </h2>
-          <p className="text-[#888] text-sm mb-6">
-            Create your first campaign to start
-            distributing your app to Awarizon users
+          <p className="text-dev-muted text-sm mb-6">
+            Start a campaign to put your app in front of
+            the people most likely to love it.
           </p>
           <Link href="/campaigns/create">
-            <Button>Create Campaign</Button>
+            <Button>Start a campaign</Button>
           </Link>
         </div>
       ) : (
@@ -129,10 +134,10 @@ export default function Campaigns() {
               each value inline instead */}
           <div className="hidden md:grid grid-cols-5 gap-4
             px-5 py-3 border-b border-dev-border
-            text-xs text-[#888] font-semibold
+            text-xs text-dev-muted font-semibold
             uppercase tracking-wider">
             <span className="col-span-2">Campaign</span>
-            <span className="text-center">Deliveries</span>
+            <span className="text-center">Reached</span>
             <span className="text-center">Progress</span>
             <span className="text-right">Status</span>
           </div>
@@ -155,18 +160,18 @@ export default function Campaigns() {
                     variant={statusVariant(c.status ?? 'Active')}
                   />
                 </div>
-                <p className="text-xs text-[#555]">
+                <p className="text-xs text-dev-faint">
                   Expires: block{' '}
                   {c.expiresAt?.toLocaleString()}
                 </p>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-sm text-white">
+                  <span className="font-bold text-sm text-dev-text">
                     {c.currentDeliveries?.toLocaleString()}
-                    <span className="text-[#555] font-normal text-xs">
+                    <span className="text-dev-faint font-normal text-xs">
                       {' '}/ {c.maxDeliveries?.toLocaleString()}
                     </span>
                   </span>
-                  <span className="text-[#555]">
+                  <span className="text-dev-faint">
                     {c.stats?.percentage ?? 0}% delivered
                   </span>
                 </div>
@@ -185,7 +190,7 @@ export default function Campaigns() {
                     text-yellow-400">
                     {c.campaignId?.slice(0, 20)}...
                   </p>
-                  <p className="text-xs text-[#555] mt-1">
+                  <p className="text-xs text-dev-faint mt-1">
                     Expires: block{' '}
                     {c.expiresAt?.toLocaleString()}
                   </p>
@@ -194,7 +199,7 @@ export default function Campaigns() {
                 <p className="text-center text-sm
                   font-bold">
                   {c.currentDeliveries?.toLocaleString()}
-                  <span className="text-[#555]
+                  <span className="text-dev-faint
                     font-normal text-xs"> /
                     {c.maxDeliveries?.toLocaleString()}
                   </span>
@@ -211,7 +216,7 @@ export default function Campaigns() {
                       }}
                     />
                   </div>
-                  <p className="text-xs text-[#555]
+                  <p className="text-xs text-dev-faint
                     mt-1 text-center">
                     {c.stats?.percentage ?? 0}%
                   </p>

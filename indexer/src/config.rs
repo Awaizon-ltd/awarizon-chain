@@ -29,12 +29,18 @@ pub struct Config {
     /// (sync from genesis, the historical default).
     pub start_block: u64,
 
-    /// Number of most-recent blocks' worth of indexed data to retain.
-    /// Rows older than (latest indexed block - retention) are deleted by the
-    /// pruning loop. Matches the node's `--state-pruning` window so the
-    /// indexer doesn't keep data the node itself can no longer prove.
-    /// 0 = pruning disabled (keep everything). Default: 200_000.
-    pub prune_retention_blocks: u64,
+    /// How many recent blocks keep a row in `blocks` (the explorer's latest
+    /// blocks list). Older headers are read from the node. Only block rows
+    /// are pruned by this; transfers, deliveries, campaigns and the rest of
+    /// the history are kept forever. 0 = keep every block row.
+    /// Default: 864_000 (30 days at 3-second blocks).
+    /// Env: RETAIN_BLOCKS (PRUNE_RETENTION_BLOCKS is accepted as an alias).
+    pub retain_blocks: u64,
+
+    /// How many recent blocks keep their user transactions in the
+    /// `transactions` index (look-up by hash and by sender). 0 = forever.
+    /// Default: 0. Env: RETAIN_TX_BLOCKS.
+    pub retain_tx_blocks: u64,
 
     /// How often the pruning loop runs, in seconds. Default: 3600 (1 hour).
     pub prune_interval_secs: u64,
@@ -53,10 +59,12 @@ impl Config {
             db_pool_size: env::var("DB_POOL_SIZE").unwrap_or_else(|_| "10".to_string()).parse()?,
             redis_url: env::var("REDIS_URL").expect("REDIS_URL must be set"),
             start_block: env::var("START_BLOCK").unwrap_or_else(|_| "0".to_string()).parse()?,
-            prune_retention_blocks: env::var("PRUNE_RETENTION_BLOCKS")
+            retain_blocks: env::var("RETAIN_BLOCKS")
+                .or_else(|_| env::var("PRUNE_RETENTION_BLOCKS"))
                 .ok()
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(200_000),
+                .unwrap_or(864_000),
+            retain_tx_blocks: env::var("RETAIN_TX_BLOCKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
             prune_interval_secs: env::var("PRUNE_INTERVAL_SECS")
                 .ok()
                 .and_then(|v| v.parse().ok())

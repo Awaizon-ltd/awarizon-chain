@@ -64,7 +64,8 @@ async fn main() -> Result<()> {
         let pool = pool.as_ref().clone();
         tokio::spawn(indexer::pruning::run_pruning_loop(
             pool,
-            config.prune_retention_blocks,
+            config.retain_blocks,
+            config.retain_tx_blocks,
             config.prune_interval_secs,
         ));
     }

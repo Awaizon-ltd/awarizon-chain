@@ -2,20 +2,22 @@
 // Pallet index: 10 (runtime/src/lib.rs #[runtime::pallet_index(10)])
 // call_index 0: register_validator(self_stake: u128, region_code: u8, country_code: u8)
 // call_index 1: delegate_stake(validator: AccountId, amount: u128)
-// call_index 2: undelegate_stake(validator: AccountId)
-// call_index 3: update_performance(validator, uptime_bps, finality_bps, blocks_bps)
-// call_index 4: run_epoch_election(epoch: u64)
+// call_index 2: undelegate_stake(validator: AccountId) — starts a 7-day unbonding
+// call_index 3: update_performance(validator, uptime_bps, finality_bps, blocks_bps)  — root only
+// call_index 4: run_epoch_election(epoch: u64)  — root only
 // call_index 5: slash_validator(validator: AccountId, reason: u8)  — root only
-// call_index 6: set_commission(commission: u32)
+// call_index 6: set_commission(commission: u32) — takes effect next epoch
 // call_index 7: claim_validator_reward()
 // call_index 8: claim_delegation_reward(validator: AccountId)
 // call_index 9: claim_all_delegation_rewards()
-// call_index 10: report_offline(validator: AccountId, missed_blocks: u32)
+// call_index 10: report_offline(validator: AccountId, missed_blocks: u32)  — root only
 // call_index 11: report_double_sign(validator: AccountId)  — root only
 // call_index 12: claim_slash_compensation(validator: AccountId)
 // call_index 13: init_yield_reserve()  — root only
 // call_index 14: set_reward_destination(destination: AccountId)
 // call_index 15: clear_reward_destination()
+// call_index 16: unregister_validator() — starts unbonding of self-stake
+// call_index 17: withdraw_unbonded()
 
 import { ApiPromise } from '@polkadot/api'
 import type { SubmittableExtrinsic } from '@polkadot/api/types'
@@ -142,4 +144,17 @@ export function buildClearRewardDestination(
   api: ApiPromise
 ): SubmittableExtrinsic<'promise', ISubmittableResult> {
   return api.tx.awarizonConsensus.clearRewardDestination()
+}
+
+export function buildUnregisterValidator(
+  api: ApiPromise
+): SubmittableExtrinsic<'promise', ISubmittableResult> {
+  return api.tx.awarizonConsensus.unregisterValidator()
+}
+
+// Withdraw stake whose unbonding period has passed (undelegated or unregistered).
+export function buildWithdrawUnbondedStake(
+  api: ApiPromise
+): SubmittableExtrinsic<'promise', ISubmittableResult> {
+  return api.tx.awarizonConsensus.withdrawUnbonded()
 }

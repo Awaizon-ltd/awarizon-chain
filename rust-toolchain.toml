@@ -1,0 +1,8 @@
+# Pinned: `ml-dsa` (post-quantum accounts) needs Rust >= 1.85, and much newer
+# releases break polkadot-sdk stable2503's `trie-db 0.30` (never-type
+# inference change). 1.88 satisfies both.
+[toolchain]
+channel = "1.88.0"
+components = ["rust-src", "clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown", "wasm32v1-none"]
+profile = "minimal"

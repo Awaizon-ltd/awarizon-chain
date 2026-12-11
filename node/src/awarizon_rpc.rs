@@ -13,15 +13,14 @@ use pallet_awarizon_types::{
 };
 use sc_client_api::StorageProvider;
 use sc_service::TFullBackend;
-use solochain_template_runtime::{genesis_config_presets::awarizon_account, AccountId};
+use awarizon_runtime::{genesis_config_presets::awarizon_account, AccountId};
 use sp_blockchain::HeaderBackend;
 use sp_core::{
+    crypto::Ss58Codec,
     hashing::{blake2_128, twox_128},
     storage::StorageKey,
-    H160,
 };
 use sp_runtime::traits::{Block as BlockT, SaturatedConversion};
-use std::str::FromStr;
 use std::sync::Arc;
 
 pub const ERROR_RUNTIME: i32 = 1;
@@ -56,6 +55,15 @@ pub struct CampaignDeliveryStatus {
     pub max_deliveries: u64,
     pub remaining: u64,
     pub percentage_used: u32,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct WalletTargetingInputs {
+    indexed_at: Option<u32>,
+    nonce: u32,
+    free: u128,
+    categories: Vec<u8>,
+    region: Option<u8>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -328,18 +336,15 @@ fn double_map_key_b2(pallet: &str, name: &str, k1: &[u8], k2: &[u8]) -> StorageK
 // Parsing helpers
 // ============================================================
 
-/// Was SS58 decoding (`AccountId32::from_ss58check`) — accounts are H160
-/// now, so this parses a `0x`-prefixed hex address instead.
+/// Parses an SS58 address (an `AccountId32 = blake2_256(ml_dsa_public_key)`).
 fn parse_account(s: &str) -> RpcResult<AccountId> {
-    H160::from_str(s)
-        .map(AccountId::from)
-        .map_err(|_| ErrorObject::owned(ERROR_INVALID_PARAM, "Invalid 0x address", None::<()>))
+    AccountId::from_ss58check(s)
+        .map_err(|_| ErrorObject::owned(ERROR_INVALID_PARAM, "Invalid SS58 account", None::<()>))
 }
 
-/// Was `.to_ss58check()` — displays an H160-based AccountId the same way
-/// MetaMask/ethers.js does (`0x` + 40 hex chars).
-fn to_hex(account: &AccountId) -> String {
-    format!("{account:?}")
+/// Formats an account as its SS58 address.
+fn to_ss58(account: &AccountId) -> String {
+    account.to_ss58check()
 }
 
 fn parse_hash32(s: &str) -> RpcResult<[u8; 32]> {
@@ -545,6 +550,33 @@ where
             .map_err(|e| runtime_error(&e.to_string()))
     }
 
+    /// Targeting inputs for a wallet, read the same way the runtime reads them:
+    /// opt-in block, account nonce, free balance, categories and region.
+    fn wallet_targeting_inputs(&self, acct: &AccountId) -> RpcResult<WalletTargetingInputs> {
+        let enc = acct.encode();
+        let indexed_at = match self.read_raw(map_key_b2("AwarizonState", "WalletIndexed", &enc))? {
+            Some(b) => u32::decode(&mut &b[..]).ok(),
+            None => None,
+        };
+        // frame_system::AccountInfo { nonce, consumers, providers, sufficients, data: { free, .. } }
+        let (nonce, free) = match self.read_raw(map_key_b2("System", "Account", &enc))? {
+            Some(b) => <(u32, u32, u32, u32, u128)>::decode(&mut &b[..])
+                .map(|(n, _, _, _, f)| (n, f))
+                .unwrap_or((0, 0)),
+            None => (0, 0),
+        };
+        let categories =
+            match self.read_raw(map_key_b2("AwarizonState", "WalletCategoryHistory", &enc))? {
+                Some(b) => Vec::<u8>::decode(&mut &b[..]).unwrap_or_default(),
+                None => vec![],
+            };
+        let region = match self.read_raw(map_key_b2("AwarizonState", "WalletRegionCode", &enc))? {
+            Some(b) => u8::decode(&mut &b[..]).ok(),
+            None => None,
+        };
+        Ok(WalletTargetingInputs { indexed_at, nonce, free, categories, region })
+    }
+
     fn read_u32_value(&self, pallet: &str, name: &str) -> RpcResult<u32> {
         match self.read_raw(value_key(pallet, name))? {
             Some(b) => u32::decode(&mut &b[..]).map_err(|e| runtime_error(&e.to_string())),
@@ -693,7 +725,7 @@ where
                 let p = DeveloperProfile::<AccountId, u32>::decode(&mut &b[..])
                     .map_err(|e| runtime_error(&e.to_string()))?;
                 Ok(Some(serde_json::json!({
-                    "account": to_hex(&p.account),
+                    "account": to_ss58(&p.account),
                     "staked_riz": p.staked_riz.to_string(),
                     "status": match p.status {
                         DeveloperStatus::Unverified => "Unverified",
@@ -745,7 +777,7 @@ where
                     .map_err(|e| runtime_error(&e.to_string()))?;
                 Ok(Some(serde_json::json!({
                     "campaign_id": format!("0x{}", hex::encode(c.campaign_id)),
-                    "developer": to_hex(&c.developer),
+                    "developer": to_ss58(&c.developer),
                     "manifest_hash": format!("0x{}", hex::encode(c.manifest_hash)),
                     "status": match c.status {
                         CampaignStatus::Pending => "Pending",
@@ -824,7 +856,7 @@ where
                 Ok(Some(serde_json::json!({
                     "record_id": format!("0x{}", hex::encode(r.record_id)),
                     "campaign_id": format!("0x{}", hex::encode(r.campaign_id)),
-                    "developer": to_hex(&r.developer),
+                    "developer": to_ss58(&r.developer),
                     "manifest_hash": format!("0x{}", hex::encode(r.manifest_hash)),
                     "category": category_name(&r.category),
                     "status": match r.status {
@@ -846,30 +878,18 @@ where
         wallet: String,
     ) -> RpcResult<WalletTargetingProfile> {
         let acct = parse_account(&wallet)?;
-        let enc = acct.encode();
-
-        let wallet_age_days =
-            match self.read_raw(map_key_b2("AwarizonState", "WalletAgeIndex", &enc))? {
-                Some(b) => u32::decode(&mut &b[..]).unwrap_or(0),
-                None => 0,
-            };
-        let activity_count =
-            match self.read_raw(map_key_b2("AwarizonState", "WalletActivityIndex", &enc))? {
-                Some(b) => u32::decode(&mut &b[..]).unwrap_or(0),
-                None => 0,
-            };
-        let category_history =
-            match self.read_raw(map_key_b2("AwarizonState", "WalletCategoryHistory", &enc))? {
-                Some(b) => Vec::<u8>::decode(&mut &b[..]).unwrap_or_default(),
-                None => vec![],
-            };
-        let region_code =
-            match self.read_raw(map_key_b2("AwarizonState", "WalletRegionCode", &enc))? {
-                Some(b) => u8::decode(&mut &b[..]).unwrap_or(0),
-                None => 0,
-            };
-
-        Ok(WalletTargetingProfile { wallet_age_days, activity_count, category_history, region_code })
+        let t = self.wallet_targeting_inputs(&acct)?;
+        let best: u32 = self.client.info().best_number.saturated_into();
+        let wallet_age_days = t
+            .indexed_at
+            .map(|at| best.saturating_sub(at) / pallet_awarizon_types::EPOCH_LENGTH_BLOCKS)
+            .unwrap_or(0);
+        Ok(WalletTargetingProfile {
+            wallet_age_days,
+            activity_count: t.nonce,
+            category_history: t.categories,
+            region_code: t.region.unwrap_or(0),
+        })
     }
 
     async fn check_campaign_match(
@@ -879,12 +899,30 @@ where
     ) -> RpcResult<bool> {
         let id = parse_hash32(&campaign_id)?;
         let acct = parse_account(&wallet)?;
-        let key =
-            double_map_key_b2("AwarizonTargeting", "TargetingMatchCache", &id[..], &acct.encode());
-        match self.read_raw(key)? {
-            None => Ok(false),
-            Some(b) => bool::decode(&mut &b[..]).map_err(|e| runtime_error(&e.to_string())),
+        let campaign = match self.read_raw(map_key_b2("AwarizonState", "Campaigns", &id[..]))? {
+            None => return Ok(false),
+            Some(b) => Campaign::<AccountId, u32>::decode(&mut &b[..])
+                .map_err(|e| runtime_error(&e.to_string()))?,
+        };
+        if acct == campaign.developer {
+            return Ok(false);
         }
+        let t = self.wallet_targeting_inputs(&acct)?;
+        let Some(indexed_at) = t.indexed_at else { return Ok(false) };
+        let best: u32 = self.client.info().best_number.saturated_into();
+        let c = &campaign.targeting;
+        let age = best.saturating_sub(indexed_at) / pallet_awarizon_types::EPOCH_LENGTH_BLOCKS;
+        let in_range = |v: u128, min: Option<u128>, max: Option<u128>| {
+            min.map_or(true, |m| v >= m) && max.map_or(true, |m| v <= m)
+        };
+        let ok = in_range(age as u128, c.wallet_age_min.map(Into::into), c.wallet_age_max.map(Into::into))
+            && in_range(t.nonce as u128, c.activity_min.map(Into::into), c.activity_max.map(Into::into))
+            && in_range(t.free, c.riz_balance_min, c.riz_balance_max)
+            && (c.category_history.is_empty()
+                || c.category_history.iter().any(|cat| t.categories.contains(&cat.to_id())))
+            && (c.region_codes.is_empty()
+                || t.region.map_or(false, |r| c.region_codes.contains(&r)));
+        Ok(ok)
     }
 
     async fn get_active_validators(&self) -> RpcResult<Vec<String>> {
@@ -894,7 +932,7 @@ where
             Some(b) => {
                 let validators = Vec::<AccountId>::decode(&mut &b[..])
                     .map_err(|e| runtime_error(&e.to_string()))?;
-                Ok(validators.iter().map(to_hex).collect())
+                Ok(validators.iter().map(to_ss58).collect())
             }
         }
     }
@@ -1094,7 +1132,7 @@ where
 
         let owner = AccountId::decode(&mut &owner_raw[..])
             .map_err(|e| runtime_error(&e.to_string()))?;
-        let owner_hex = to_hex(&owner);
+        let owner_hex = to_ss58(&owner);
 
         let identity = self.get_identity(owner_hex.clone(), at).await?;
 
@@ -1395,9 +1433,15 @@ mod tests {
     }
 
     #[test]
-    fn parse_account_accepts_valid_h160_hex() {
-        let result = parse_account("0xf24FF3a9CF04c71Dbc94D0b566f7A27B94566cac");
-        assert!(result.is_ok());
+    fn parse_account_round_trips_ss58() {
+        let alice = awarizon_pq::dev::alice();
+        let parsed = parse_account(&to_ss58(&alice)).expect("valid SS58 address");
+        assert_eq!(parsed, alice);
+    }
+
+    #[test]
+    fn parse_account_rejects_h160_hex() {
+        assert!(parse_account("0xf24FF3a9CF04c71Dbc94D0b566f7A27B94566cac").is_err());
     }
 
     #[test]
@@ -1432,11 +1476,10 @@ mod tests {
 
     #[test]
     fn storage_map_key_length_correct() {
-        // prefix(32) + blake2_128(16) + encoded_account(20, was 32 under
-        // AccountId32) = 68 bytes.
-        let acct = AccountId::from(H160::from([0u8; 20]));
+        // prefix(32) + blake2_128(16) + encoded AccountId32(32) = 80 bytes.
+        let acct = AccountId::new([0u8; 32]);
         let k = map_key_b2("AwarizonState", "DeveloperProfiles", &acct.encode());
-        assert_eq!(k.0.len(), 68);
+        assert_eq!(k.0.len(), 80);
     }
 
     #[test]

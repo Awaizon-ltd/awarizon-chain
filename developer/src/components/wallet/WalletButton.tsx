@@ -21,7 +21,7 @@ export default function WalletButton() {
     return (
       <>
         <Button onClick={() => setShowModal(true)}>
-          Connect Wallet
+          Sign in
         </Button>
         <ConnectModal
           open={showModal}
@@ -43,20 +43,20 @@ export default function WalletButton() {
         onClick={() => setShowMenu(!showMenu)}
         className="flex items-center gap-2
           bg-dev-surface border border-dev-border
-          hover:border-yellow-400/30 rounded-xl
-          px-3 py-2 transition-all"
+          hover:bg-dev-surface2 rounded-full
+          pl-1.5 pr-3 py-1.5 transition-all"
       >
-        <div className="w-6 h-6 rounded-full
-          bg-yellow-400 flex items-center
+        <div className="w-7 h-7 rounded-full
+          bg-dev-lime flex items-center
           justify-center flex-shrink-0">
-          <span className="text-black font-black
+          <span className="text-dev-ink font-bold
             text-xs">
             {(name || address).slice(0, 1)
               .toUpperCase()}
           </span>
         </div>
-        <span className="text-sm font-mono
-          text-white hidden sm:block">
+        <span className="text-sm font-medium
+          text-dev-text hidden sm:block max-w-[140px] truncate">
           {name || truncate(address)}
         </span>
         {walletName === 'awarizon' && (
@@ -66,16 +66,20 @@ export default function WalletButton() {
             Awarizon
           </span>
         )}
-        <ChevronDown className="w-3.5 h-3.5 text-[#888]" />
+        <ChevronDown className="w-3.5 h-3.5 text-dev-muted" />
       </button>
 
       {showMenu && (
         <div className="absolute right-0 top-12
-          glass rounded-xl p-2 w-48 z-50">
-          <p className="px-3 py-2 text-xs
-            text-[#888] font-mono">
-            {truncate(address)}
-          </p>
+          glass rounded-2xl p-2 w-60 z-50 shadow-lg">
+          <div className="px-3 py-2">
+            <p className="text-sm font-semibold text-dev-text truncate">
+              {name || 'Your account'}
+            </p>
+            <p className="text-xs text-dev-faint font-mono mt-0.5">
+              {truncate(address)}
+            </p>
+          </div>
           <hr className="border-dev-border my-1" />
           <button
             onClick={copy}
@@ -86,7 +90,7 @@ export default function WalletButton() {
             {copied
               ? <Check className="w-3.5 h-3.5" />
               : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied!' : 'Copy Address'}
+            {copied ? 'Copied!' : 'Copy account address'}
           </button>
           <button
             onClick={() => {
@@ -95,11 +99,11 @@ export default function WalletButton() {
             }}
             className="w-full flex items-center gap-2
               text-left px-3 py-2
-              text-sm text-red-400
+              text-sm text-red-600 dark:text-red-400
               hover:bg-dev-surface2 rounded-lg"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Disconnect
+            Sign out
           </button>
         </div>
       )}

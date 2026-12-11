@@ -1,6 +1,4 @@
-// 18 decimals (was 12) — matches the chain's AccountId32 -> H160 migration,
-// which also moved native-currency decimals to 18 (MetaMask hardcodes 18
-// for any EVM chain's native currency). This is a local duplicate of
+// 18 decimals, matching the runtime's UNIT. This is a local duplicate of
 // @awarizon/sdk's own RIZ constant/formatRiz — not resolved in this pass,
 // just kept in sync so neither copy silently misdisplays amounts.
 const RIZ = 1_000_000_000_000_000_000n

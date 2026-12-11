@@ -8,11 +8,11 @@ export function Campaigns() {
 
   return (
     <div className="flex flex-col gap-5">
-      <SectionLabel>Campaign Registry</SectionLabel>
+      <SectionLabel>App Campaigns</SectionLabel>
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <StatCard
-          label="Active Campaigns"
+          label="Active App Campaigns"
           value={count !== undefined ? count.toLocaleString() : '—'}
         />
       </div>
@@ -22,10 +22,10 @@ export function Campaigns() {
           <Megaphone size={20} className="text-awz-gold" />
         </div>
         <p className="text-awz-text text-sm font-sans">
-          Campaigns aren't listed in a browsable index on-chain yet.
+          An app campaign is a developer sending their app straight to wallets. A full list is coming soon.
         </p>
         <p className="text-awz-muted text-xs font-sans max-w-sm flex items-center justify-center gap-1.5">
-          <Search size={12} className="flex-shrink-0" /> Use the search bar above to look up a specific campaign by its ID.
+          <Search size={12} className="flex-shrink-0" /> Have a campaign ID? Paste it into the search bar to look it up.
         </p>
       </Panel>
     </div>

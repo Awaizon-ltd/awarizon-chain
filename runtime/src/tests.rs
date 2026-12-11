@@ -511,31 +511,39 @@ mod fee_tests {
 
     #[test]
     fn fee_calculations_match_expected_planck_values() {
-        // LIGHT: 10_000_000 * 1/8 planck/unit = 1_250_000 planck
-        assert_eq!(
-            AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_LIGHT, 0)),
-            1_250_000
-        );
-        // STANDARD: 50_000_000 * 1/8 = 6_250_000 planck
-        assert_eq!(
-            AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_STANDARD, 0)),
-            6_250_000
-        );
-        // HEAVY: 100_000_000 * 1/8 = 12_500_000 planck
-        assert_eq!(
-            AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_HEAVY, 0)),
-            12_500_000
-        );
-        // VERY_HEAVY: 250_000_000 * 1/8 = 31_250_000 planck
-        assert_eq!(
-            AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_VERY_HEAVY, 0)),
-            31_250_000
-        );
-        // OCW: 5_000_000 * 1/8 = 625_000 planck
-        assert_eq!(
-            AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_OCW, 0)),
-            625_000
-        );
+        // 125_000 planck per ref_time unit.
+        let rate: u128 = 125_000;
+        for tier in [
+            WEIGHT_TIER_LIGHT,
+            WEIGHT_TIER_STANDARD,
+            WEIGHT_TIER_HEAVY,
+            WEIGHT_TIER_VERY_HEAVY,
+            WEIGHT_TIER_OCW,
+        ] {
+            assert_eq!(
+                AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(tier, 0)),
+                tier as u128 * rate
+            );
+        }
+    }
+
+    #[test]
+    fn transfer_fee_matches_target_at_18_decimals() {
+        use pallet_awarizon_types::constants::TRANSFER_FEE_TARGET;
+        // ~768_500_000 ref_time for a transfer_keep_alive incl. base extrinsic,
+        // plus ~5_400 bytes of ML-DSA key + signature.
+        let weight_fee = AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(768_500_000, 0));
+        let length_fee = AwarizonLengthToFee::weight_to_fee(&Weight::from_parts(5_400, 0));
+        let total = weight_fee + length_fee;
+        // Within 0.5x .. 2x of the 0.0001 RIZ target: not dust, not expensive.
+        assert!(total >= TRANSFER_FEE_TARGET / 2, "transfer fee {total} far below target");
+        assert!(total <= TRANSFER_FEE_TARGET * 2, "transfer fee {total} far above target");
+    }
+
+    #[test]
+    fn unit_is_18_decimals_everywhere() {
+        assert_eq!(crate::UNIT, 1_000_000_000_000_000_000);
+        assert_eq!(crate::UNIT, RIZ);
     }
 
     #[test]
@@ -585,9 +593,8 @@ mod fee_tests {
         let base_fee =
             AwarizonWeightToFee::weight_to_fee(&Weight::from_parts(WEIGHT_TIER_STANDARD, 0));
         let operational_fee = base_fee.saturating_mul(5);
-        // 0.00000625 RIZ * 5 = 0.00003125 RIZ — still well under 1 RIZ
         assert!(operational_fee < RIZ);
-        assert_eq!(operational_fee, 31_250_000);
+        assert_eq!(operational_fee, WEIGHT_TIER_STANDARD as u128 * 125_000 * 5);
     }
 }
 
@@ -638,4 +645,50 @@ fn contracts_schedule_is_initialized() {
         let _schedule = ContractsSchedule::get();
         // Verify it can be read without panic — schedule is valid by construction
     });
+}
+
+// ---- genesis presets ----------------------------------------------------------
+
+mod genesis {
+	use crate::{genesis_config_presets::get_preset, Runtime, RuntimeGenesisConfig};
+	use frame_support::traits::BuildGenesisConfig;
+
+	// RFC 7386 merge, as the genesis builder applies preset patches.
+	fn merge(a: &mut serde_json::Value, b: serde_json::Value) {
+		match (a, b) {
+			(serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+				for (k, v) in b {
+					merge(a.entry(k).or_insert(serde_json::Value::Null), v);
+				}
+			},
+			(a, b) => *a = b,
+		}
+	}
+
+	fn build(id: &str) -> sp_io::TestExternalities {
+		let patch: serde_json::Value =
+			serde_json::from_slice(&get_preset(&id.into()).expect("preset exists")).unwrap();
+		let mut config = serde_json::to_value(RuntimeGenesisConfig::default()).unwrap();
+		merge(&mut config, patch);
+		let config: RuntimeGenesisConfig = serde_json::from_value(config).unwrap();
+		let mut ext = sp_io::TestExternalities::new_empty();
+		ext.execute_with(|| config.build());
+		ext
+	}
+
+	#[test]
+	fn every_preset_builds_with_validators_in_session_and_consensus() {
+		for id in ["development", "local_testnet", "public-testnet"] {
+			build(id).execute_with(|| {
+				let session = pallet_session::Validators::<Runtime>::get();
+				let elected = pallet_awarizon_consensus::ActiveValidators::<Runtime>::get();
+				assert!(!session.is_empty(), "{id}: no session validators");
+				assert_eq!(session, elected.to_vec(), "{id}: session != elected");
+				assert_eq!(pallet_aura::Authorities::<Runtime>::get().len(), session.len(), "{id}");
+				for v in &session {
+					assert!(pallet_balances::Pallet::<Runtime>::reserved_balance(v) > 0, "{id}: stake not reserved");
+				}
+			});
+		}
+	}
 }

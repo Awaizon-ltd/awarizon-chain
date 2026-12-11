@@ -9,7 +9,7 @@ import { Info } from 'lucide-react'
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`bg-awz-surface border border-awz-border rounded-xl overflow-hidden shadow-lg ${className}`}>
+    <div className={`bg-awz-surface border border-awz-border rounded-2xl overflow-hidden ${className}`}>
       {children}
     </div>
   )
@@ -20,7 +20,7 @@ export function PanelHeader({ icon, title, badge }: { icon: ReactNode; title: Re
     <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-awz-border bg-awz-surface/60">
       <div className="flex items-center gap-2.5 min-w-0">
         <span className="text-awz-gold flex-shrink-0">{icon}</span>
-        <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-awz-muted font-semibold truncate">{title}</span>
+        <span className="text-xs font-sans text-awz-muted font-semibold truncate">{title}</span>
       </div>
       {badge}
     </div>
@@ -37,7 +37,7 @@ export function DataRow({ label, hint, children, mono = true }: {
   return (
     <div className="px-5 py-3.5 flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/70">{label}</span>
+        <span className="text-xs font-sans text-awz-muted/70">{label}</span>
         {hint && (
           <span className="group relative">
             <Info size={11} className="text-awz-muted/30 cursor-help" />
@@ -47,7 +47,7 @@ export function DataRow({ label, hint, children, mono = true }: {
           </span>
         )}
       </div>
-      <div className={`text-awz-text text-sm leading-relaxed break-all ${mono ? 'font-mono' : 'font-sans'}`}>
+      <div className={`text-awz-text text-sm leading-relaxed break-all ${mono ? 'font-sans' : 'font-sans'}`}>
         {children}
       </div>
     </div>
@@ -70,7 +70,7 @@ export function DataGrid({ children, cols = 2 }: { children: ReactNode; cols?: 2
 export function SectionLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs font-mono uppercase tracking-[0.18em] text-awz-muted whitespace-nowrap">{children}</span>
+      <span className="text-xs font-sans text-awz-muted whitespace-nowrap">{children}</span>
       <div className="flex-1 h-px bg-awz-border" />
       {action}
     </div>
@@ -80,18 +80,18 @@ export function SectionLabel({ children, action }: { children: ReactNode; action
 export function StatMini({ label, value, sub, link, icon }: {
   label: string; value: ReactNode; sub?: string; link?: string; icon?: ReactNode
 }) {
-  const valueCls = 'font-mono font-bold text-lg leading-tight'
+  const valueCls = 'font-sans font-bold text-lg leading-tight'
   return (
-    <div className="bg-awz-surface border border-awz-border rounded-xl p-4 flex flex-col gap-1.5 shadow-lg">
+    <div className="bg-awz-surface border border-awz-border rounded-2xl p-4 flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-awz-muted/70">{label}</span>
+        <span className="text-xs font-sans text-awz-muted/70">{label}</span>
         {icon && <span className="text-awz-gold/50 flex-shrink-0">{icon}</span>}
       </div>
       {link
         ? <Link to={link} className={`${valueCls} text-awz-gold hover:underline`}>{value}</Link>
         : <span className={`${valueCls} text-awz-text`}>{value}</span>
       }
-      {sub && <span className="text-[10px] text-awz-muted/50 font-mono">{sub}</span>}
+      {sub && <span className="text-xs text-awz-muted/50 font-sans">{sub}</span>}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 use sc_service::ChainType;
 use serde_json::{map::Map, Value};
-use solochain_template_runtime::WASM_BINARY;
+use awarizon_runtime::WASM_BINARY;
 
 /// Specialized `ChainSpec`. This is a specialization of the general Substrate ChainSpec type.
 pub type ChainSpec = sc_service::GenericChainSpec;
@@ -8,12 +8,11 @@ pub type ChainSpec = sc_service::GenericChainSpec;
 fn awarizon_properties() -> Map<String, Value> {
 	let mut properties = Map::new();
 	properties.insert("tokenSymbol".to_string(), Value::String("RIZ".to_string()));
-	// 18 decimals (was 12) — matches runtime::UNIT; MetaMask hardcodes 18
-	// for any EVM chain's native currency regardless of this field, but
-	// Substrate-side tooling (polkadot.js, etc.) reads it directly.
+	// 18 decimals, matching runtime::UNIT.
 	properties.insert("tokenDecimals".to_string(), Value::Number(18.into()));
-	// No ss58Format — accounts are H160 now, there's no SS58 encoding of
-	// an Ethereum-style address for this to describe.
+	// Accounts are AccountId32 (blake2_256 of an ML-DSA-65 public key),
+	// written as SS58 addresses.
+	properties.insert("ss58Format".to_string(), Value::Number(42.into()));
 	properties
 }
 

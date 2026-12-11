@@ -1,434 +1,195 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  Lock, CheckCircle2, Circle, Megaphone, Inbox,
-  Coins, BarChart3, Wallet, Archive,
+  Check, ChevronRight, AppWindow, Megaphone, Users, Plus, Sparkles,
 } from 'lucide-react'
 import { useWalletStore } from '../store/walletStore'
 import StatCard from '../components/ui/StatCard'
-import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import { INDEXER_ENDPOINT, MIN_DEVELOPER_STAKE_RIZ } from '../constants'
+import PageHeader from '../components/ui/PageHeader'
+import SignInPrompt from '../components/SignInPrompt'
+import AppsTable, { type AppRow } from '../components/apps/AppsTable'
+import { fetchManifests } from '../lib/manifestApi'
+import { INDEXER_ENDPOINT } from '../constants'
 
-// devStatus.stake comes back as a formatted string ("5,000.0000 RIZ")
-// from the SDK, not a number — parse it back out for the progress bar.
-function parseStakeRiz(stake: string): number {
-  return parseFloat(stake.replace(/,/g, '').replace(' RIZ', '')) || 0
+function timeAgo(ts?: number): string {
+  if (!ts) return ''
+  const ms = ts < 1e12 ? ts * 1000 : ts
+  const s = Math.floor((Date.now() - ms) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  return `${Math.floor(s / 86400)} d ago`
 }
 
-// awarizon.js doesn't export DeveloperStatus from its package entrypoint
-// (only defined internally in modules/developer.ts), so this is typed
-// loosely rather than importing a type that isn't part of the public API.
-export default function Dashboard() {
-  const { signer, provider, connected, address } =
-    useWalletStore()
+const EVENT_TEXT: Record<string, string> = {
+  created: 'Campaign launched',
+  delivered: 'App sent to people',
+  engaged: 'Someone opened your app',
+  expired: 'Campaign ended',
+  cancelled: 'Campaign stopped',
+}
 
-  const [devStatus, setDevStatus] =
-    useState<any>(null)
-  const [walletBalance, setWalletBalance] =
-    useState<{ free: string; reserved: string; total: string } | null>(null)
-  const [campaigns, setCampaigns] =
-    useState<any[]>([])
+export default function Dashboard() {
+  const { provider, connected, address, name } = useWalletStore()
+
+  const [devStatus, setDevStatus] = useState<any>(null)
+  const [apps, setApps] = useState<AppRow[]>([])
+  const [events, setEvents] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [registering, setRegistering] =
-    useState(false)
-  const [staking, setStaking] = useState(false)
-  const [stakeAmount, setStakeAmount] = useState('')
-  const [error, setError] = useState<string | null>(
-    null
-  )
 
   useEffect(() => {
-    // Reset synchronously before the async fetch, not after — otherwise
-    // switching accounts (disconnect + reconnect as someone else,
-    // without a full page reload) leaves the PREVIOUS account's
-    // devStatus on screen for the duration of this fetch. That stale
-    // status (e.g. registered-but-unverified) can render the stake
-    // form while `signer` already points at the new address, letting
-    // a stake attempt fire against an account with no DeveloperProfile
-    // at all — which the chain rejects as DeveloperNotFound.
+    // Reset first so the previous account's data never shows for a new one.
     setDevStatus(null)
-    setWalletBalance(null)
-    setCampaigns([])
+    setApps([])
+    setEvents([])
     setLoading(true)
 
     async function load() {
       if (!provider || !address) return
       try {
-        const status =
-          await provider.developer.status(address)
+        const status = await provider.developer.status(address)
         setDevStatus(status)
-
-        const balance = await provider.wallet.balance(address)
-        setWalletBalance({
-          free: balance.free,
-          reserved: balance.reserved,
-          total: balance.total,
-        })
-
-        const res = await fetch(
-          `${INDEXER_ENDPOINT}` +
-          `/campaign-events?developer=${address}` +
-          `&limit=5`
-        ).then(r => r.json()).catch(() => ({ events: [] }))
-        setCampaigns(res.events ?? [])
+        if (status) {
+          const list = await provider.apps.list(address)
+          const manifests = await fetchManifests(list.map((a: any) => a.metadataUri))
+          setApps(list.map((a: any) => ({ ...a, manifest: manifests[a.metadataUri] ?? null })))
+        }
+        const res = await fetch(`${INDEXER_ENDPOINT}/campaign-events?developer=${address}&limit=6`)
+          .then(r => r.json()).catch(() => ({ events: [] }))
+        setEvents(res.events ?? [])
       } catch {}
       setLoading(false)
     }
     load()
   }, [provider, address])
 
-  // Reserved balance is stake + storage deposits (manifests + campaigns).
-  // Subtracting stake out of reserved leaves the storage-deposit portion.
-  const storageFees = useMemo(() => {
-    if (!walletBalance || !devStatus) return null
-    try {
-      const parseRiz = (s: string) => parseFloat(s.replace(/[^0-9.]/g, ''))
-      const reserved = parseRiz(walletBalance.reserved)
-      const stake = parseRiz(devStatus.stake)
-      const fees = Math.max(0, reserved - stake)
-      return fees.toLocaleString(undefined, {
-        minimumFractionDigits: 4,
-        maximumFractionDigits: 4,
-      }) + ' RIZ'
-    } catch {
-      return null
-    }
-  }, [walletBalance, devStatus])
+  if (!connected) return <SignInPrompt />
 
-  const handleRegister = async () => {
-    if (!signer) return
-    setRegistering(true)
-    setError(null)
-    try {
-      await signer.developer.register()
-      const status =
-        await provider!.developer.status(address!)
-      setDevStatus(status)
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setRegistering(false)
-    }
-  }
+  const registered = !!devStatus
+  const verified = !!devStatus?.verified
+  const campaignCount = Number(devStatus?.campaigns ?? 0)
+  const reached = Number(devStatus?.deliveries ?? 0)
 
-  const handleStake = async () => {
-    if (!signer || !stakeAmount) return
-    setStaking(true)
-    setError(null)
-    try {
-      await signer.developer.stake(stakeAmount)
-      const status =
-        await provider!.developer.status(address!)
-      setDevStatus(status)
-      setStakeAmount('')
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setStaking(false)
-    }
-  }
-
-  if (!connected) {
-    return (
-      <div className="flex items-center
-        justify-center min-h-96">
-        <div className="text-center">
-          <Lock className="w-16 h-16 mx-auto mb-4 text-[#444]" />
-          <h2 className="text-xl font-bold mb-2">
-            Connect Your Wallet
-          </h2>
-          <p className="text-[#888] text-sm">
-            Connect to access the developer portal
-          </p>
-        </div>
-      </div>
-    )
-  }
+  const steps = [
+    { title: 'Create your developer account', text: 'Free, one click.', done: registered, href: '/account', cta: 'Set up' },
+    { title: 'Get verified', text: 'A one-time security deposit that keeps inboxes spam-free.', done: verified, href: '/account', cta: 'Verify' },
+    { title: 'Publish your first app', text: 'Add a name, icon and a short description.', done: apps.length > 0, href: '/apps/new', cta: 'Create app' },
+    { title: 'Launch your first campaign', text: 'Choose who should get your app.', done: campaignCount > 0, href: '/campaigns/create', cta: 'Start' },
+  ]
+  const doneCount = steps.filter(s => s.done).length
+  const nextIdx = steps.findIndex(s => !s.done)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <PageHeader
+        title={`Welcome${name ? `, ${name}` : ''}`}
+        subtitle="Here's how your apps are doing."
+        action={
+          <Link href="/apps/new">
+            <Button><Plus className="w-4 h-4" /> Create app</Button>
+          </Link>
+        }
+      />
 
-      <div className="flex flex-col sm:flex-row
-        sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black">
-            Developer Dashboard
-          </h1>
-          <p className="text-[#888] text-sm mt-1">
-            Build and distribute apps on Awarizon
-          </p>
-        </div>
-        <Link href="/campaigns/create">
-          <Button fullWidth className="sm:w-auto">+ New Campaign</Button>
-        </Link>
+      {!loading && doneCount < steps.length && (
+        <section className="glass overflow-hidden">
+          <div className="p-5 sm:p-6 flex items-center justify-between gap-4 border-b border-dev-border">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-xl bg-dev-lime text-dev-ink flex items-center justify-center">
+                <Sparkles className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="font-semibold text-dev-text">Get started</h2>
+                <p className="text-sm text-dev-muted">{doneCount} of {steps.length} steps done</p>
+              </div>
+            </div>
+            <div className="hidden sm:block w-40 h-2 rounded-full bg-dev-surface2 overflow-hidden">
+              <div className="h-full bg-dev-lime rounded-full" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+            </div>
+          </div>
+          <ol className="divide-y divide-dev-border">
+            {steps.map((s, i) => (
+              <li key={s.title} className="flex items-center gap-4 px-5 sm:px-6 py-4">
+                <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0 ${
+                  s.done ? 'bg-dev-lime text-dev-ink' : i === nextIdx ? 'border-2 border-yellow-400 text-yellow-400' : 'border border-dev-border text-dev-faint'
+                }`}>
+                  {s.done ? <Check className="w-4 h-4" /> : i + 1}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm font-medium ${s.done ? 'text-dev-muted line-through' : 'text-dev-text'}`}>{s.title}</p>
+                  {!s.done && <p className="text-xs text-dev-muted mt-0.5">{s.text}</p>}
+                </div>
+                {!s.done && i === nextIdx && (
+                  <Link href={s.href}><Button size="sm">{s.cta}</Button></Link>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label="Apps" value={loading ? '—' : apps.length} icon={AppWindow} />
+        <StatCard label="Campaigns" value={loading ? '—' : campaignCount} icon={Megaphone} />
+        <StatCard
+          label="People reached"
+          value={loading ? '—' : reached.toLocaleString()}
+          icon={Users}
+          accent
+          tooltip="How many times your apps have been delivered to someone's inbox."
+        />
       </div>
 
-      {!loading && !devStatus && (
-        <div className="glass rounded-xl p-6
-          border-yellow-400/20 glow-yellow">
-          <div className="flex flex-col sm:flex-row
-            sm:items-center sm:justify-between gap-4">
-            <div>
-              <h3 className="font-bold text-lg mb-1">
-                Register as Developer
-              </h3>
-              <p className="text-[#888] text-sm">
-                Register your address, then stake at least{' '}
-                {MIN_DEVELOPER_STAKE_RIZ.toLocaleString()} RIZ to
-                get verified — verification is required before you
-                can register apps or create campaigns.
-              </p>
-            </div>
-            <Button
-              loading={registering}
-              onClick={handleRegister}
-              fullWidth
-              className="sm:w-auto flex-shrink-0"
-            >
-              Register Now
-            </Button>
-          </div>
-          {error && (
-            <p className="text-red-400 text-sm mt-3">
-              {error}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Your apps</h2>
+          <Link href="/apps" className="text-sm font-medium text-yellow-400 hover:underline">See all</Link>
+        </div>
+        <AppsTable apps={apps.slice(0, 5)} loading={loading} />
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Recent activity</h2>
+          <Link href="/campaigns" className="text-sm font-medium text-yellow-400 hover:underline">Campaigns</Link>
+        </div>
+        <div className="glass overflow-hidden">
+          {loading ? (
+            <p className="p-8 text-center text-sm text-dev-muted">Loading…</p>
+          ) : events.length === 0 ? (
+            <p className="p-8 text-center text-sm text-dev-muted">
+              Nothing yet. Activity from your campaigns will show up here.
             </p>
+          ) : (
+            <ul className="divide-y divide-dev-border">
+              {events.map((e, i) => {
+                const type = e.eventType ?? e.event_type
+                const id = e.campaignId ?? e.campaign_id
+                return (
+                  <li key={i}>
+                    <Link
+                      href={id ? `/campaigns/${id}` : '/campaigns'}
+                      className="flex items-center gap-4 px-5 py-4 hover:bg-dev-surface2 transition-colors"
+                    >
+                      <span className="w-9 h-9 rounded-full bg-dev-surface2 flex items-center justify-center flex-shrink-0">
+                        <Megaphone className="w-4 h-4 text-yellow-400" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-dev-text">{EVENT_TEXT[type] ?? 'Campaign update'}</p>
+                        <p className="text-xs text-dev-muted">{e.category ?? 'Campaign'}{e.timestamp ? ` · ${timeAgo(e.timestamp)}` : ''}</p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-dev-faint" />
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </div>
-      )}
-
-      {devStatus && !devStatus.verified && (() => {
-        const staked = parseStakeRiz(devStatus.stake)
-        const remaining = Math.max(0, MIN_DEVELOPER_STAKE_RIZ - staked)
-        const pct = Math.min(
-          100, (staked / MIN_DEVELOPER_STAKE_RIZ) * 100
-        )
-        return (
-          <div className="glass rounded-xl p-6
-            border-yellow-400/20 glow-yellow space-y-4">
-            <div>
-              <h3 className="font-bold text-lg mb-1">
-                Stake RIZ to Get Verified
-              </h3>
-              <p className="text-[#888] text-sm">
-                Registering apps and creating campaigns both
-                require a verified developer status. Stake at
-                least {remaining.toLocaleString()} more RIZ to
-                cross the {MIN_DEVELOPER_STAKE_RIZ.toLocaleString()}{' '}
-                RIZ threshold.
-              </p>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between
-                text-xs text-[#888] mb-1.5">
-                <span>{devStatus.stake} staked</span>
-                <span>
-                  {MIN_DEVELOPER_STAKE_RIZ.toLocaleString()} RIZ
-                  required
-                </span>
-              </div>
-              <div className="bg-dev-surface2 rounded-full h-2
-                overflow-hidden">
-                <div
-                  className="bg-yellow-400 h-full rounded-full
-                    transition-all"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <input
-                type="number"
-                value={stakeAmount}
-                onChange={e => setStakeAmount(e.target.value)}
-                placeholder={`e.g. ${remaining}`}
-                className="flex-1 bg-dev-surface2
-                  border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
-                  focus:outline-none
-                  focus:border-yellow-400/50"
-              />
-              <Button
-                loading={staking}
-                disabled={!stakeAmount || staking}
-                onClick={handleStake}
-              >
-                Stake RIZ
-              </Button>
-            </div>
-
-            {error && (
-              <p className="text-red-400 text-sm">{error}</p>
-            )}
-          </div>
-        )
-      })()}
-
-      {devStatus && (
-        <div className="grid grid-cols-2
-          lg:grid-cols-4 gap-4">
-          <StatCard
-            label="Status"
-            value={devStatus.verified
-              ? 'Verified' : 'Active'
-            }
-            icon={devStatus.verified ? CheckCircle2 : Circle}
-            accent={devStatus.verified}
-          />
-          <StatCard
-            label="Staked RIZ"
-            value={devStatus.stake}
-            icon={Lock}
-          />
-          <StatCard
-            label="Campaigns"
-            value={devStatus.campaigns}
-            icon={Megaphone}
-          />
-          <StatCard
-            label="Total Deliveries"
-            value={devStatus.deliveries
-              .toLocaleString()}
-            icon={Inbox}
-          />
-          <StatCard
-            label="Free Balance"
-            value={walletBalance?.free ?? '—'}
-            icon={Wallet}
-            tooltip="Spendable RIZ in your wallet"
-          />
-          <StatCard
-            label="Reserved"
-            value={walletBalance?.reserved ?? '—'}
-            icon={Lock}
-            tooltip="RIZ locked by chain as deposits"
-          />
-          <StatCard
-            label="Storage Deposits"
-            value={storageFees ?? '—'}
-            icon={Archive}
-            tooltip={
-              'RIZ reserved as storage deposits for your manifests ' +
-              'and campaigns. Released when items are deleted.'
-            }
-          />
-        </div>
-      )}
-
-      <div className="glass rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b
-          border-dev-border flex items-center
-          justify-between">
-          <h2 className="font-bold">
-            Recent Campaigns
-          </h2>
-          <Link href="/campaigns"
-            className="text-yellow-400 text-sm
-              hover:text-yellow-300">
-            View all →
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="p-8 text-center
-            text-[#888]">
-            Loading...
-          </div>
-        ) : campaigns.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-[#888] text-sm mb-4">
-              No campaigns yet
-            </p>
-            <Link href="/campaigns/create">
-              <Button size="sm">
-                Create Your First Campaign
-              </Button>
-            </Link>
-          </div>
-        ) : (
-          <div className="divide-y
-            divide-dev-border">
-            {campaigns.map((c, i) => {
-              // Indexer returns camelCase (campaignId, eventType) —
-              // kept the snake_case fallback in case an older/other
-              // indexer deployment still returns the old shape.
-              const campaignId = c.campaignId ?? c.campaign_id
-              const eventType = c.eventType ?? c.event_type
-              return (
-                <div key={i}
-                  className="px-5 py-4 flex items-center
-                    justify-between">
-                  <div>
-                    <p className="font-mono text-sm
-                      text-[#888]">
-                      {campaignId?.slice(0, 16)}...
-                    </p>
-                    <p className="text-xs text-[#555]
-                      mt-0.5">
-                      {c.category}
-                    </p>
-                  </div>
-                  <Badge
-                    label={eventType ?? 'active'}
-                    variant={
-                      eventType === 'created'
-                        ? 'success'
-                        : 'default'
-                    }
-                  />
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {devStatus && (
-        <div className="grid grid-cols-2
-          lg:grid-cols-3 gap-4">
-          {[
-            {
-              icon: Megaphone,
-              title: 'Create Campaign',
-              desc: 'Distribute your app to users',
-              path: '/campaigns/create',
-            },
-            {
-              icon: Coins,
-              title: 'Create Token',
-              desc: 'Launch a token on Awarizon',
-              path: '/tokens',
-            },
-            {
-              icon: BarChart3,
-              title: 'View Analytics',
-              desc: 'Campaign performance data',
-              path: '/analytics',
-            },
-          ].map(action => (
-            <Link key={action.path} href={action.path}>
-              <div className="glass rounded-xl p-5
-                hover:border-yellow-400/30
-                transition-all cursor-pointer h-full">
-                <div className="mb-3">
-                  <action.icon className="w-6 h-6 text-yellow-400" />
-                </div>
-                <h3 className="font-bold text-sm mb-1">
-                  {action.title}
-                </h3>
-                <p className="text-[#888] text-xs">
-                  {action.desc}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+      </section>
     </div>
   )
 }

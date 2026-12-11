@@ -15,51 +15,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::{AccountId, BalancesConfig, RuntimeGenesisConfig, SudoConfig, VestingConfig};
+use crate::{
+	AccountId, AwarizonConsensusConfig, BalancesConfig, RuntimeGenesisConfig, SessionConfig, SessionKeys,
+	SudoConfig, VestingConfig,
+};
 use alloc::{vec, vec::Vec};
 use frame_support::{build_struct_json_patch, PalletId};
 use hex_literal::hex;
 use serde_json::Value;
 use sp_consensus_aura::sr25519::AuthorityId as AuraId;
 use sp_consensus_grandpa::AuthorityId as GrandpaId;
-use sp_core::{hashing::keccak_256, H160};
+use sp_core::hashing::blake2_256;
 use sp_genesis_builder::{self, PresetId};
 use sp_runtime::traits::AccountIdConversion;
 
-/// Deterministic placeholder H160, derived the same way a real Ethereum
-/// address is derived from a public key (keccak256, last 20 bytes) — just
-/// applied to a named seed instead of a real pubkey. Replaces the old
-/// `blake2_256(seed).into()` (which produced an AccountId32). Used for
-/// pallet/allocation-bucket accounts that need *a* stable, derivable
-/// address but aren't meant to be controlled by a specific keypair.
-/// `pub` (not just module-private) so `node/src/awarizon_rpc.rs` can
-/// re-derive the same pool/allocation addresses from the same seeds when
-/// reading genesis-seeded accounts back out via RPC.
+/// Deterministic placeholder account: `blake2_256(seed)` used directly as an
+/// `AccountId32`. No ML-DSA key hashes to this, so nobody can sign for it.
+/// It's used for allocation buckets that need a stable, derivable address
+/// before real keys exist. `pub` so `node/src/awarizon_rpc.rs` can re-derive
+/// the same addresses from the same seeds.
 pub fn awarizon_account(seed: &[u8]) -> AccountId {
-	H160::from_slice(&keccak_256(seed)[12..32]).into()
+	AccountId::new(blake2_256(seed))
 }
 
 fn engagement_pool_account() -> AccountId {
 	PalletId(*b"awz/engp").into_account_truncating()
 }
 
-/// Standard Frontier/Moonbeam dev accounts — same keys sysfi-runtime's dev
-/// preset already uses, so the two chains' local dev setups are consistent.
-/// NOT for any real deployment; well-known private keys.
-fn alith() -> AccountId {
-	H160::from(hex!("f24FF3a9CF04c71Dbc94D0b566f7A27B94566cac")).into()
-}
-/// `pub` so `node/src/command.rs`'s (feature-gated) benchmarking CLI support
-/// can reuse it as a destination account, same reasoning as `awarizon_account`.
-pub fn baltathar() -> AccountId {
-	H160::from(hex!("3Cd0A705a2DC65e5b1E1205896BaA2be8A07c6e0")).into()
-}
-fn charleth() -> AccountId {
-	H160::from(hex!("798d4Ba9baf0064Ec19eB4F0a1a45785ae9D6DFc")).into()
-}
-fn dorothy() -> AccountId {
-	H160::from(hex!("773539d4Ac0e786233D90A233654CCEe26a613D9")).into()
-}
+/// Well-known ML-DSA-65 development accounts (`//Alice`, `//Bob`, ...). Their
+/// keys are public, so they're NOT for any real deployment.
+pub use awarizon_pq::dev::{alice, bob, charlie, dave};
 
 fn team_account() -> AccountId {
 	awarizon_account(b"team_allocation")
@@ -77,13 +62,23 @@ fn airdrop_account() -> AccountId {
 	awarizon_account(b"airdrop_pool")
 }
 
+/// Self-stake each genesis validator is registered with (the runtime's MinValidatorStake).
+const GENESIS_VALIDATOR_STAKE_RIZ: u128 = 100_000;
+
+fn session_keys(aura: AuraId, grandpa: GrandpaId) -> SessionKeys {
+	SessionKeys { aura, grandpa }
+}
+
 // Returns the genesis config presets populated with given parameters.
+// `initial_authorities` are (validator account, Aura key, GRANDPA key). Each is
+// registered in AwarizonConsensus with GENESIS_VALIDATOR_STAKE_RIZ reserved,
+// and its keys are set in pallet_session, which hands them to Aura/GRANDPA.
 fn testnet_genesis(
-	initial_authorities: Vec<(AuraId, GrandpaId)>,
+	initial_authorities: Vec<(AccountId, AuraId, GrandpaId)>,
 	endowed_accounts: Vec<AccountId>,
 	root: AccountId,
 ) -> Value {
-	let riz: u128 = crate::UNIT; // 1 RIZ, 18 decimals (was hardcoded to the old 12-decimal value)
+	let riz: u128 = crate::UNIT; // 1 RIZ, 18 decimals
 	let mut balances: Vec<(AccountId, u128)> = endowed_accounts
 		.iter()
 		.cloned()
@@ -119,11 +114,19 @@ fn testnet_genesis(
 				(advisor_account(),                       2_592_001u32,  21_024_000u32, 0u128),
 			],
 		},
-		aura: pallet_aura::GenesisConfig {
-			authorities: initial_authorities.iter().map(|x| (x.0.clone())).collect::<Vec<_>>(),
+		session: SessionConfig {
+			keys: initial_authorities
+				.iter()
+				.map(|(acc, aura, grandpa)| {
+					(acc.clone(), acc.clone(), session_keys(aura.clone(), grandpa.clone()))
+				})
+				.collect::<Vec<_>>(),
 		},
-		grandpa: pallet_grandpa::GenesisConfig {
-			authorities: initial_authorities.iter().map(|x| (x.1.clone(), 1)).collect::<Vec<_>>(),
+		awarizon_consensus: AwarizonConsensusConfig {
+			initial_validators: initial_authorities
+				.iter()
+				.map(|(acc, _, _)| (acc.clone(), GENESIS_VALIDATOR_STAKE_RIZ * riz, 0x01u8, 0x01u8))
+				.collect::<Vec<_>>(),
 		},
 		sudo: SudoConfig { key: Some(root) },
 	})
@@ -144,7 +147,7 @@ fn testnet_genesis(
 ///    10M — Faucet (Bob)    (no vest, testnet use)
 ///   10K  — Sudo key        (operational)
 pub fn public_testnet_genesis() -> Value {
-	let riz: u128 = crate::UNIT; // 1 RIZ, 18 decimals (was hardcoded to the old 12-decimal value)
+	let riz: u128 = crate::UNIT; // 1 RIZ, 18 decimals
 	let ed = crate::EXISTENTIAL_DEPOSIT;
 
 	// ── Session keys ──────────────────────────────
@@ -157,24 +160,24 @@ pub fn public_testnet_genesis() -> Value {
 			.into();
 
 	// ── Key accounts ─────────────────────────────
-	// PLACEHOLDER — the old sudo key was a real SS58 AccountId32 address,
-	// which has no equivalent under H160; there's no address-space mapping
-	// from it to carry over. This derives a stable placeholder instead of
-	// fabricating a "real" one — swap for an actual controlled H160 key
-	// before this preset is ever used for a real deployment (not before
-	// then, per the migration plan: real allocation-bucket/role addresses
-	// are a separate decision, not something to invent here).
+	// PLACEHOLDER — nobody holds a key for this account. Before any real
+	// deployment, generate the sudo key with `awarizon-node pq-key generate`
+	// and put its account id here.
 	let sudo_key: AccountId = awarizon_account(b"sudo_placeholder_REPLACE_BEFORE_REAL_DEPLOY");
+
+	// PLACEHOLDER genesis validator account (holds the bootnode's session keys
+	// above). Replace with a real ML-DSA account before deploying; it needs a
+	// key to claim validator rewards or unregister.
+	let validator: AccountId = awarizon_account(b"genesis_validator_REPLACE_BEFORE_REAL_DEPLOY");
 
 	// Liquidity and airdrop controlled by sudo key
 	// Use sudo forceTransfer to distribute these
 	let _liquidity_controller = sudo_key.clone();
 	let _airdrop_controller = sudo_key.clone();
 
-	// Faucet — was Bob (well-known Substrate dev account); Alith is the
-	// equivalent well-known Frontier/EVM dev account (same role: publicly
-	// known key, intentionally funded, meant for testnet faucet use).
-	let faucet: AccountId = alith();
+	// Faucet — the well-known //Bob dev account (publicly known key,
+	// intentionally funded, meant for testnet faucet use only).
+	let faucet: AccountId = bob();
 
 	// ── Genesis balances ─────────────────────────
 	let balances: Vec<(AccountId, u128)> = vec![
@@ -255,6 +258,8 @@ pub fn public_testnet_genesis() -> Value {
 		// 1,000 RIZ lifetime cap per address
 		// Funds ~10,000 unique testnet addresses
 		(faucet, 10_000_000u128 * riz),
+		// Genesis validator — its self-stake (reserved at genesis) plus ED
+		(validator.clone(), GENESIS_VALIDATOR_STAKE_RIZ * riz + ed),
 	];
 
 	build_struct_json_patch!(RuntimeGenesisConfig {
@@ -295,28 +300,31 @@ pub fn public_testnet_genesis() -> Value {
 				(advisor_account(), 2_592_001u32, 21_024_000u32, 0u128),
 			],
 		},
-		aura: pallet_aura::GenesisConfig { authorities: vec![aura_key] },
-		grandpa: pallet_grandpa::GenesisConfig { authorities: vec![(grandpa_key, 1)] },
+		session: SessionConfig {
+			keys: vec![(validator.clone(), validator.clone(), session_keys(aura_key, grandpa_key))],
+		},
+		awarizon_consensus: AwarizonConsensusConfig {
+			initial_validators: vec![(validator, GENESIS_VALIDATOR_STAKE_RIZ * riz, 0x01u8, 0x01u8)],
+		},
 		sudo: SudoConfig { key: Some(sudo_key) },
 	})
 }
 
 /// Return the development genesis config.
 ///
-/// Aura/Grandpa session (consensus) keys are unaffected by the H160
-/// migration — consensus still runs on sr25519/ed25519 regardless of the
-/// account/transaction-signing model, same as sysfi-runtime — so these
-/// stay `sp_keyring::{Sr25519,Ed25519}Keyring::Alice`. The *endowed
-/// accounts* and *sudo key* below are the part that changed: standard
-/// Frontier dev accounts (H160) instead of `Sr25519Keyring` AccountId32s.
+/// Aura/Grandpa session (consensus) keys still use sr25519/ed25519 (moving
+/// them to post-quantum keys is a later phase), so these stay
+/// `sp_keyring::{Sr25519,Ed25519}Keyring::Alice`. Endowed accounts and the
+/// sudo key are ML-DSA-65 development accounts.
 pub fn development_config_genesis() -> Value {
 	testnet_genesis(
 		vec![(
+			alice(),
 			sp_keyring::Sr25519Keyring::Alice.public().into(),
 			sp_keyring::Ed25519Keyring::Alice.public().into(),
 		)],
-		vec![alith(), baltathar(), charleth(), dorothy()],
-		alith(),
+		vec![alice(), bob(), charlie(), dave()],
+		alice(),
 	)
 }
 
@@ -325,16 +333,18 @@ pub fn local_config_genesis() -> Value {
 	testnet_genesis(
 		vec![
 			(
+				alice(),
 				sp_keyring::Sr25519Keyring::Alice.public().into(),
 				sp_keyring::Ed25519Keyring::Alice.public().into(),
 			),
 			(
+				bob(),
 				sp_keyring::Sr25519Keyring::Bob.public().into(),
 				sp_keyring::Ed25519Keyring::Bob.public().into(),
 			),
 		],
-		vec![alith(), baltathar(), charleth(), dorothy()],
-		alith(),
+		vec![alice(), bob(), charlie(), dave()],
+		alice(),
 	)
 }
 

@@ -1,15 +1,19 @@
 import {
-  mnemonicGenerate,
-  mnemonicValidate,
   cryptoWaitReady,
+  jsonDecrypt,
+  jsonEncrypt,
+  mnemonicValidate,
 } from '@polkadot/util-crypto'
-import { Keyring } from '@polkadot/keyring'
 import { u8aToHex } from '@polkadot/util'
-import type { KeyringPair } from '@polkadot/keyring/types'
+import { PqKeypair } from '@awarizon/sdk'
 import { AwarizonError } from './errors'
 import type { Signer } from './Signer'
 
-// Called once before any crypto operation
+// Awarizon accounts are post-quantum: an ML-DSA-65 (FIPS 204) key pair whose
+// account id is blake2_256(public key), shown as an SS58 address (prefix 42).
+// See PqKeypair in @awarizon/sdk and primitives/awarizon-pq on the chain.
+
+// Called once before any crypto operation (polkadot's wasm helpers)
 let ready = false
 async function ensureReady(): Promise<void> {
   if (ready) return
@@ -17,87 +21,93 @@ async function ensureReady(): Promise<void> {
   ready = true
 }
 
+// Content type tag of the encrypted keystore JSON this class writes.
+const KEYSTORE_CONTENT = ['ml-dsa-65', 'seed']
+
 export class Wallet {
   // Public readable properties — like ethers.js
-  // Always available, never hidden
   readonly mnemonic: string
   readonly address: string
+  /** 0x-hex of the 1952-byte ML-DSA-65 public key. */
   readonly publicKey: string
+  /** 0x-hex of the 32-byte AccountId32 (`blake2_256(publicKey)`). */
+  readonly accountId: string
 
   // Internal — not exposed directly
-  private readonly _pair: KeyringPair
+  private readonly _keypair: PqKeypair
 
-  private constructor(
-    mnemonic: string,
-    pair: KeyringPair
-  ) {
+  private constructor(mnemonic: string, keypair: PqKeypair) {
     this.mnemonic = mnemonic
-    this.address = pair.address
-    this.publicKey = u8aToHex(pair.publicKey)
-    this._pair = pair
+    this.address = keypair.address
+    this.publicKey = u8aToHex(keypair.publicKey)
+    this.accountId = u8aToHex(keypair.accountId)
+    this._keypair = keypair
   }
 
   // ─── STATIC CREATORS ─────────────────────────
-  // All synchronous after ensureReady() called once
 
-  // Create a new random wallet
-  // Exactly like ethers.js Wallet.createRandom()
-  // mnemonic.phrase is always accessible
-  static async createRandom(
-    wordCount: 12 | 24 = 12
-  ): Promise<Wallet> {
+  // Create a new random wallet (like ethers.js Wallet.createRandom()).
+  static async createRandom(wordCount: 12 | 24 = 12): Promise<Wallet> {
     await ensureReady()
-    const mnemonic = mnemonicGenerate(wordCount)
-    const pair = Wallet._pairFromMnemonic(mnemonic)
-    return new Wallet(mnemonic, pair)
+    const mnemonic = PqKeypair.generateMnemonic(wordCount)
+    return new Wallet(mnemonic, PqKeypair.fromMnemonic(mnemonic))
   }
 
-  // Restore from mnemonic phrase
-  // Like ethers.js Wallet.fromPhrase()
-  static async fromMnemonic(
-    phrase: string
-  ): Promise<Wallet> {
+  // Restore from a mnemonic phrase (like ethers.js Wallet.fromPhrase()).
+  // ML-DSA has no hierarchical derivation, so `//path` suffixes are rejected.
+  static async fromMnemonic(phrase: string): Promise<Wallet> {
     await ensureReady()
-    // Substrate URI syntax allows derivation paths after
-    // the phrase (e.g. "...walk//Bob") — validate only the
-    // base words, not the derivation suffix.
-    const basePhrase = phrase.split('/')[0].trim()
-    if (!mnemonicValidate(basePhrase)) {
+    const words = phrase.trim()
+    if (words.includes('/')) {
       throw new AwarizonError(
-        'Invalid mnemonic phrase. ' +
-        'Check all words and try again.',
+        'Derivation paths (//...) are not supported for post-quantum accounts. ' +
+        'Use the bare mnemonic.',
         'INVALID_MNEMONIC'
       )
     }
-    const pair = Wallet._pairFromMnemonic(phrase)
-    return new Wallet(phrase, pair)
+    if (!mnemonicValidate(words)) {
+      throw new AwarizonError(
+        'Invalid mnemonic phrase. Check all words and try again.',
+        'INVALID_MNEMONIC'
+      )
+    }
+    return new Wallet(words, PqKeypair.fromMnemonic(words))
+  }
+
+  // Restore from a raw 32-byte seed (0x-hex or bytes). No mnemonic.
+  static async fromSeed(seed: string | Uint8Array): Promise<Wallet> {
+    await ensureReady()
+    return new Wallet('', PqKeypair.fromSeed(seed))
+  }
+
+  // **Development only.** The well-known dev accounts funded by the
+  // dev/local chain presets: '//Alice', '//Bob', '//Charlie', '//Dave'.
+  static async fromDevUri(uri: string): Promise<Wallet> {
+    await ensureReady()
+    return new Wallet('', PqKeypair.fromDevUri(uri))
   }
 
   // ─── OPTIONAL ENCRYPTION ─────────────────────
-  // Like ethers.js wallet.encrypt()
-  // Slow — developer calls this with their own
-  // loading UI. Progress callback optional.
+  // Like ethers.js wallet.encrypt(): scrypt + xsalsa20-poly1305 over the
+  // 32-byte secret seed. Slow — call it with your own loading UI.
 
   async encrypt(
     password: string,
     progress?: (percent: number) => void
   ): Promise<string> {
-    // Report 0% immediately
+    await ensureReady()
     progress?.(0)
-
-    // Polkadot uses a different encryption scheme
-    // than ethers.js but same concept:
-    // PBKDF2/scrypt + AES encryption
-    const json = this._pair.toJson(password)
-
-    // Report 100% when done
+    const json = jsonEncrypt(this._keypair.seed(), KEYSTORE_CONTENT, password)
     progress?.(100)
-
-    return JSON.stringify(json)
+    return JSON.stringify({
+      ...json,
+      address: this.address,
+      meta: { keyType: 'ml-dsa-65' },
+    })
   }
 
-  // Restore from encrypted JSON
-  // Like ethers.js Wallet.fromEncryptedJson()
+  // Restore from encrypted JSON written by encrypt(). The mnemonic isn't
+  // stored, so `wallet.mnemonic` is '' (same as ethers.js).
   static async fromEncryptedJson(
     json: string,
     password: string,
@@ -106,60 +116,62 @@ export class Wallet {
     await ensureReady()
     progress?.(0)
 
+    let parsed: any
     try {
-      const keyring = new Keyring({
-        type: 'sr25519',
-        ss58Format: 42
-      })
-      const parsed = JSON.parse(json)
-      const pair = keyring.addFromJson(parsed)
-      pair.decodePkcs8(password)
+      parsed = JSON.parse(json)
+    } catch {
+      throw new AwarizonError('Encrypted wallet is not valid JSON.', 'INVALID_KEYSTORE')
+    }
+    if (!parsed?.encoding?.content?.includes('ml-dsa-65')) {
+      throw new AwarizonError(
+        'This keystore is not a post-quantum (ML-DSA-65) Awarizon wallet. ' +
+        'Older sr25519/ECDSA keystores cannot sign on this chain.',
+        'INVALID_KEYSTORE'
+      )
+    }
 
-      progress?.(100)
-
-      // Recover mnemonic from JSON if stored
-      // Polkadot JSON does not store mnemonic by default
-      // so mnemonic will be empty string when restoring
-      // from encrypted JSON — this matches ethers.js
-      // behavior where fromEncryptedJson loses the mnemonic
-      return new Wallet('', pair)
+    let seed: Uint8Array
+    try {
+      seed = jsonDecrypt(parsed, password)
     } catch {
       throw new AwarizonError(
-        'Failed to decrypt wallet. ' +
-        'Check your password and try again.',
+        'Failed to decrypt wallet. Check your password and try again.',
         'WRONG_PASSWORD'
       )
     }
+    const wallet = new Wallet('', PqKeypair.fromSeed(seed))
+    if (parsed.address && parsed.address !== wallet.address) {
+      throw new AwarizonError(
+        'Decrypted key does not match the keystore address.',
+        'INVALID_KEYSTORE'
+      )
+    }
+    progress?.(100)
+    return wallet
+  }
+
+  // ─── SIGNING ──────────────────────────────────
+
+  // Sign an off-chain message; returns the 0x-hex SCALE-encoded PqSignature.
+  // The bytes are wrapped in <Bytes>…</Bytes> so the signature can never pass
+  // as an extrinsic signature. Check with verifyPqMessage from @awarizon/sdk.
+  signMessage(message: string | Uint8Array): string {
+    return u8aToHex(this._keypair.signMessage(message))
   }
 
   // ─── CHAIN CONNECTION ─────────────────────────
   // Connect to Awarizon chain — returns a Signer
   // Like ethers.js wallet.connect(provider)
 
-  async connect(
-    endpoint?: string
-  ): Promise<Signer> {
-    const ep = endpoint
-      ?? getDefaultEndpoint()
+  async connect(endpoint?: string): Promise<Signer> {
+    const ep = endpoint ?? getDefaultEndpoint()
     const { Signer } = await import('./Signer')
-    return Signer._create(ep, this._pair)
-  }
-
-  // ─── INTERNAL ────────────────────────────────
-
-  private static _pairFromMnemonic(
-    mnemonic: string
-  ): KeyringPair {
-    const keyring = new Keyring({
-      type: 'sr25519',
-      ss58Format: 42
-    })
-    return keyring.addFromMnemonic(mnemonic)
+    return Signer._create(ep, this._keypair)
   }
 
   // Internal access for Signer creation
-  _getPair(): KeyringPair {
-    return this._pair
+  _getKeypair(): PqKeypair {
+    return this._keypair
   }
 }
 

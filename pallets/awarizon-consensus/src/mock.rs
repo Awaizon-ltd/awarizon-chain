@@ -47,11 +47,13 @@ impl crate::Config for Test {
     type RuntimeEvent = RuntimeEvent;
     type Currency = Balances;
     type MinValidatorStake = MinValidatorStakeVal;
+    type MinDelegation = frame_support::traits::ConstU128<1>;
     type ValidatorRewardsPalletId = ValidatorRewardsPalletIdVal;
     type FeePoolPalletId = FeePoolPalletIdVal;
     type InsurancePalletId = InsurancePalletIdVal;
     type InboxReserveAccount = InboxReserveAccountVal;
     type ForceOrigin = frame_system::EnsureRoot<u64>;
+    type CandidateFilter = frame_support::traits::Everything;
 }
 
 pub fn new_test_ext() -> sp_io::TestExternalities {

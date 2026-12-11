@@ -3,8 +3,8 @@ import AppInit from '../components/AppInit'
 import { SITE_URL } from '../constants'
 import './globals.css'
 
-const title = 'Awarizon Developer'
-const description = 'Build and distribute apps on the Awarizon blockchain'
+const title = 'Awarizon Console'
+const description = 'Publish your app and put it in front of the people who want it.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -68,7 +68,15 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Apply the saved theme before first paint (light by default). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(localStorage.getItem('awz-console-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}",
+          }}
+        />
+      </head>
       <body>
         <AppInit>{children}</AppInit>
       </body>

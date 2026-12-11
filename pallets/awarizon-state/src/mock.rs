@@ -19,7 +19,7 @@ impl frame_system::Config for Test {
 
 parameter_types! {
     pub const ExistentialDeposit: u128 = 1;
-    pub const VerificationStakeThreshold: u128 = 1_000_000_000_000u128; // 1 RIZ for testing
+    pub const VerificationStakeThreshold: u128 = pallet_awarizon_types::RIZ; // 1 RIZ for testing
     pub const InboxStateReserveAccountId: u64 = 999u64;
 }
 
@@ -40,26 +40,12 @@ impl pallet_balances::Config for Test {
     type DoneSlashHandler = ();
 }
 
-// OCW unsigned transaction support for tests
-type TestExtrinsic = sp_runtime::testing::TestXt<crate::Call<Test>, ()>;
-
-impl frame_system::offchain::CreateTransactionBase<crate::Call<Test>> for Test {
-    type Extrinsic = TestExtrinsic;
-    type RuntimeCall = crate::Call<Test>;
-}
-
-impl frame_system::offchain::CreateInherent<crate::Call<Test>> for Test {
-    fn create_inherent(call: crate::Call<Test>) -> TestExtrinsic {
-        TestExtrinsic::new_bare(call)
-    }
-}
-
 impl crate::Config for Test {
     type RuntimeEvent = RuntimeEvent;
     type Currency = Balances;
     type VerificationStakeThreshold = VerificationStakeThreshold;
     type InboxStateReserveAccount = InboxStateReserveAccountId;
-    type AuthorityId = crate::crypto::AwarizonAuthId;
+    type ForceOrigin = frame_system::EnsureRoot<u64>;
     type RewardDistributor = ();
 }
 
@@ -69,13 +55,19 @@ pub fn new_test_ext() -> sp_io::TestExternalities {
         .unwrap();
     pallet_balances::GenesisConfig::<Test> {
         balances: vec![
-            (1u64, 1_000_000_000_000_000u128),
-            (2u64, 1_000_000_000_000_000u128),
-            (999u64, 10_000_000_000_000_000u128), // 10,000 RIZ to cover reward payouts
+            (1u64, 1_000_000 * pallet_awarizon_types::RIZ),
+            (2u64, 1_000_000 * pallet_awarizon_types::RIZ),
+            (3u64, 1_000_000 * pallet_awarizon_types::RIZ),
+            (4u64, 1_000_000 * pallet_awarizon_types::RIZ),
+            (5u64, 1_000_000 * pallet_awarizon_types::RIZ),
+            (999u64, 1_000_000 * pallet_awarizon_types::RIZ), // engagement pool: covers reward payouts
         ],
         ..Default::default()
     }
     .assimilate_storage(&mut t)
     .unwrap();
-    t.into()
+    let mut ext: sp_io::TestExternalities = t.into();
+    // Events are only recorded from block 1.
+    ext.execute_with(|| System::set_block_number(1));
+    ext
 }

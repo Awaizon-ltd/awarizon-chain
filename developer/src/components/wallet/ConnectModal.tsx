@@ -37,36 +37,26 @@ function AwarizonWalletOption({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-[#888]">Awarizon Wallet</span>
-        <div className="flex items-center gap-2">
-          <div className={`w-2 h-2 rounded-full ${available ? 'bg-green-400' : 'bg-[#444]'}`} />
-          <span className={available ? 'text-green-400' : 'text-[#444]'}>
-            {available ? 'Detected' : 'Not detected'}
-          </span>
-        </div>
-      </div>
-
       <button
         onClick={onConnect}
         disabled={!available || connecting}
-        className="w-full flex items-center justify-center gap-3 p-3 rounded-xl border transition-all
-          disabled:opacity-40 disabled:cursor-not-allowed
-          border-yellow-400/30 hover:border-yellow-400/60 hover:bg-yellow-400/5
+        className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-full transition-all
+          disabled:opacity-50 disabled:cursor-not-allowed
+          bg-dev-lime text-dev-ink hover:brightness-95
           text-sm font-semibold"
       >
-        <img src="/logo.png" alt="Awarizon" className="w-6 h-6 flex-shrink-0" />
+        <span className="w-6 h-6 rounded-md bg-black p-0.5 flex-shrink-0"><img src="/logo.png" alt="" className="w-full h-full object-contain" /></span>
         {connecting
           ? 'Connecting...'
           : available
-            ? 'Connect Awarizon Wallet'
-            : 'Open from Awarizon Wallet'
+            ? 'Continue with Awarizon Wallet'
+            : 'Awarizon Wallet not installed'
         }
       </button>
 
       {!available && (
-        <p className="text-xs text-[#444] text-center">
-          Open this page from your Awarizon wallet inbox or install the extension
+        <p className="text-xs text-dev-faint text-center">
+          Don't have it yet? Install the Awarizon Wallet, then come back here.
         </p>
       )}
     </div>
@@ -100,25 +90,35 @@ export default function ConnectModal({
       flex items-center justify-center p-4"
       onClick={onClose}>
       <div className="absolute inset-0
-        bg-black/70 backdrop-blur-sm" />
+        bg-black/50 backdrop-blur-sm" />
 
       <div
         className="relative glass rounded-2xl
           w-full max-w-sm p-6 z-10"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center
-          justify-between mb-6">
-          <h2 className="font-bold text-lg">
-            Connect Wallet
-          </h2>
+        <div className="flex items-start
+          justify-between gap-4 mb-6">
+          <div>
+            <h2 className="font-semibold text-xl">
+              Sign in
+            </h2>
+            <p className="text-sm text-dev-muted mt-1">
+              Your Awarizon wallet is your developer account. No passwords, no forms.
+            </p>
+          </div>
           <button onClick={onClose}
-            className="text-[#888] hover:text-white">
+            className="text-dev-muted hover:text-dev-text">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-3">
+
+          <AwarizonWalletOption onConnect={handleAwarizon} connecting={connecting} />
+          <div className="flex items-center gap-3 py-1 text-xs text-dev-faint">
+            <span className="h-px flex-1 bg-dev-border" /> or <span className="h-px flex-1 bg-dev-border" />
+          </div>
           <button
             onClick={handleExtension}
             disabled={connecting}
@@ -129,16 +129,14 @@ export default function ConnectModal({
               <GridIcon />
             </div>
             <div className="text-left">
-              <p className="font-semibold text-sm">Browser Extension</p>
-              <p className="text-[#888] text-xs">Talisman, SubWallet, Polkadot.js</p>
+              <p className="font-semibold text-sm">Other browser wallets</p>
+              <p className="text-dev-muted text-xs">Use a wallet extension you already have</p>
             </div>
           </button>
-
-          <AwarizonWalletOption onConnect={handleAwarizon} connecting={connecting} />
         </div>
 
         {error && (
-          <p className="text-red-400 text-sm
+          <p className="text-red-600 dark:text-red-400 text-sm
             text-center mt-3">
             {error}
           </p>

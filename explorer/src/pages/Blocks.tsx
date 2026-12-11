@@ -110,7 +110,7 @@ export function Blocks() {
     return (
       <div className="py-24 text-center">
         <TbCube size={36} className="text-awz-gold/30 mx-auto mb-4 animate-pulse" />
-        <p className="text-awz-muted text-sm font-mono">Resolving {truncHash(hashParam)}…</p>
+        <p className="text-awz-muted text-sm font-sans">Resolving {truncHash(hashParam)}…</p>
       </div>
     )
   }
@@ -119,33 +119,33 @@ export function Blocks() {
     <div className="flex flex-col gap-4">
       <SectionLabel action={
         latestBlockNumber > 0
-          ? <span className="text-awz-gold text-xs font-mono whitespace-nowrap">#{latestBlockNumber.toLocaleString()}</span>
+          ? <span className="text-awz-gold text-xs font-sans whitespace-nowrap">#{latestBlockNumber.toLocaleString()}</span>
           : undefined
       }>
         Latest Blocks
       </SectionLabel>
 
       {hashNotFound && (
-        <div className="px-4 py-3 rounded-lg bg-awz-surface border border-awz-border text-awz-muted text-xs font-mono">
+        <div className="px-4 py-3 rounded-lg bg-awz-surface border border-awz-border text-awz-muted text-xs font-sans">
           Hash <span className="text-awz-text">{truncHash(hashParam ?? '')}</span> not found as a block or recent transaction.
         </div>
       )}
 
       <Panel>
         <div className="grid grid-cols-[auto_1fr_64px_100px] gap-4 px-5 py-2.5 bg-awz-bg/40 border-b border-awz-border">
-          <span className="text-awz-muted text-xs font-mono uppercase tracking-widest">Block</span>
-          <span className="text-awz-muted text-xs font-mono uppercase tracking-widest">Hash</span>
-          <span className="text-awz-muted text-xs font-mono uppercase tracking-widest text-right">Txns</span>
-          <span className="text-awz-muted text-xs font-mono uppercase tracking-widest text-right">Age</span>
+          <span className="text-awz-muted text-xs font-sans">Block</span>
+          <span className="text-awz-muted text-xs font-sans">Hash</span>
+          <span className="text-awz-muted text-xs font-sans text-right">Txns</span>
+          <span className="text-awz-muted text-xs font-sans text-right">Age</span>
         </div>
 
         {isLoading && displayBlocks.length === 0 ? (
-          <div className="py-16 text-center text-awz-muted text-xs font-mono">
+          <div className="py-16 text-center text-awz-muted text-xs font-sans">
             <TbCube size={28} className="text-awz-gold/30 mx-auto mb-3 animate-pulse" />
             Loading blocks…
           </div>
         ) : displayBlocks.length === 0 ? (
-          <div className="py-16 text-center text-awz-muted text-xs font-mono">Awaiting blocks…</div>
+          <div className="py-16 text-center text-awz-muted text-xs font-sans">Awaiting blocks…</div>
         ) : (
           displayBlocks.map((b) => (
             <div
@@ -156,14 +156,14 @@ export function Blocks() {
                 <TbCube size={15} className="text-awz-gold flex-shrink-0" />
                 <Link
                   to={`/block/${b.blockNumber}`}
-                  className="font-mono text-sm font-bold text-awz-gold hover:underline whitespace-nowrap"
+                  className="font-sans text-sm font-bold text-awz-gold hover:underline whitespace-nowrap"
                 >
                   #{b.blockNumber.toLocaleString()}
                 </Link>
               </div>
-              <span className="font-mono text-sm text-awz-muted truncate">{truncHash(b.blockHash)}</span>
-              <span className="font-mono text-sm text-awz-muted text-right">{b.extrinsicCount}</span>
-              <span className="font-mono text-sm text-awz-muted/60 text-right whitespace-nowrap">
+              <span className="font-sans text-sm text-awz-muted truncate">{truncHash(b.blockHash)}</span>
+              <span className="font-sans text-sm text-awz-muted text-right">{b.extrinsicCount}</span>
+              <span className="font-sans text-sm text-awz-muted/60 text-right whitespace-nowrap">
                 {b.timestamp != null ? timeAgo(b.timestamp) : '—'}
               </span>
             </div>
@@ -176,15 +176,15 @@ export function Blocks() {
           <button
             onClick={() => setPage(p => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronLeft size={14} /> Newer
           </button>
-          <span className="text-awz-muted text-xs font-mono">Page {page + 1} / {totalPages}</span>
+          <span className="text-awz-muted text-xs font-sans">Page {page + 1} / {totalPages}</span>
           <button
             onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             Older <ChevronRight size={14} />
           </button>

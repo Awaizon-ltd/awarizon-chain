@@ -1,5 +1,6 @@
 'use client'
 
+import { useConsoleTheme, chartColors } from '../hooks/useConsoleTheme'
 import { useEffect, useState } from 'react'
 import { useWalletStore } from '../store/walletStore'
 import {
@@ -13,6 +14,8 @@ import StatCard from '../components/ui/StatCard'
 import { INDEXER_ENDPOINT } from '../constants'
 
 export default function Analytics() {
+  const { theme } = useConsoleTheme()
+  const cc = chartColors(theme)
   const { address } = useWalletStore()
   const [stats, setStats] = useState<any>(null)
   const [chartData, setChartData] =
@@ -91,7 +94,7 @@ export default function Analytics() {
 
   if (loading) {
     return (
-      <div className="text-center py-20 text-[#888]">
+      <div className="text-center py-20 text-dev-muted">
         Loading analytics...
       </div>
     )
@@ -99,29 +102,32 @@ export default function Analytics() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-black">Analytics</h1>
+      <div>
+        <h1 className="text-[28px] leading-tight font-semibold">Statistics</h1>
+        <p className="text-dev-muted text-sm mt-1.5">How your campaigns are performing.</p>
+      </div>
 
       <div className="grid grid-cols-2
         lg:grid-cols-4 gap-4">
         <StatCard
-          label="Total Campaigns"
+          label="Campaigns"
           value={stats?.totalCampaigns ?? 0}
           icon={Megaphone}
         />
         <StatCard
-          label="Total Deliveries"
+          label="People reached"
           value={(stats?.totalDeliveries ?? 0)
             .toLocaleString()}
           icon={Inbox}
         />
         <StatCard
-          label="Engagements"
+          label="Opened your app"
           value={(stats?.totalEngagements ?? 0)
             .toLocaleString()}
           icon={CheckCircle2}
         />
         <StatCard
-          label="Engagement Rate"
+          label="Open rate"
           value={`${stats?.engagementRate ?? 0}%`}
           icon={TrendingUp}
           accent
@@ -131,40 +137,41 @@ export default function Analytics() {
       {chartData.length > 0 && (
         <div className="glass rounded-xl p-5">
           <h2 className="font-bold mb-5">
-            Deliveries vs Engagements (Last 14 days)
+            Delivered vs opened, last 14 days
           </h2>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={chartData}>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="#1F1F1F"
+                stroke={cc.grid} vertical={false}
               />
               <XAxis
                 dataKey="day"
-                stroke="#888"
+                stroke={cc.axis}
                 tick={{ fontSize: 11 }}
               />
               <YAxis
-                stroke="#888"
+                stroke={cc.axis}
                 tick={{ fontSize: 11 }}
               />
               <Tooltip
                 contentStyle={{
-                  background: '#111',
-                  border: '1px solid #1F1F1F',
+                  background: cc.tooltipBg,
+                  border: `1px solid ${cc.tooltipBorder}`,
+                  color: cc.text,
                   borderRadius: 8,
                 }}
               />
               <Bar
                 dataKey="deliveries"
-                name="Deliveries"
-                fill="#FFCC00"
+                name="Delivered"
+                fill={cc.bar}
                 radius={[4, 4, 0, 0]}
               />
               <Bar
                 dataKey="engagements"
-                name="Engagements"
-                fill="#10B981"
+                name="Opened"
+                fill={cc.bar2}
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>
@@ -175,11 +182,11 @@ export default function Analytics() {
       {chartData.length === 0 && (
         <div className="glass rounded-xl p-12
           text-center">
-          <BarChart3 className="w-12 h-12 mx-auto mb-4 text-[#444]" />
+          <BarChart3 className="w-12 h-12 mx-auto mb-4 text-dev-faint" />
           <h2 className="font-bold text-lg mb-2">
             No data yet
           </h2>
-          <p className="text-[#888] text-sm">
+          <p className="text-dev-muted text-sm">
             Create campaigns to see analytics here
           </p>
         </div>

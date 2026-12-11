@@ -40,7 +40,7 @@ function NftActivity() {
   const events = data?.events ?? []
 
   if (isLoading) {
-    return <div className="py-16 text-center text-awz-muted text-xs font-mono">LOADING...</div>
+    return <div className="py-16 text-center text-awz-muted text-xs font-sans">LOADING...</div>
   }
   if (events.length === 0) {
     return <EmptyState message="NO NFT ACTIVITY YET" code="nft_activity_empty" />
@@ -53,26 +53,26 @@ function NftActivity() {
           key={i}
           className="flex items-center gap-4 px-5 py-3 border-b border-awz-border last:border-0 hover:bg-awz-gold/5 transition-colors"
         >
-          <span className={`text-sm font-bold font-mono w-32 flex-shrink-0 ${EVENT_COLORS[e.eventType] ?? 'text-awz-text'}`}>
+          <span className={`text-sm font-bold font-sans w-32 flex-shrink-0 ${EVENT_COLORS[e.eventType] ?? 'text-awz-text'}`}>
             {EVENT_LABELS[e.eventType] ?? e.eventType}
           </span>
           <div className="flex-1 min-w-0">
-            <p className="font-mono text-sm text-awz-text truncate">
+            <p className="font-sans text-sm text-awz-text truncate">
               {e.itemId !== null ? `Item #${e.itemId} · Collection #${e.collectionId}` : `Collection #${e.collectionId}`}
             </p>
             {e.fromAddress && (
-              <p className="text-awz-muted text-xs font-mono truncate">
+              <p className="text-awz-muted text-xs font-sans truncate">
                 {e.fromAddress}
                 {e.toAddress ? ` → ${e.toAddress}` : ''}
               </p>
             )}
           </div>
           {hasVolume(e.price) && (
-            <span className="text-awz-gold font-bold font-mono text-sm flex-shrink-0">
+            <span className="text-awz-gold font-bold font-sans text-sm flex-shrink-0">
               {formatRizAmountStr(e.price as string)} RIZ
             </span>
           )}
-          <Link to={`/block/${e.blockNumber}`} className="text-awz-muted font-mono text-xs hover:text-awz-gold flex-shrink-0 hidden sm:block">
+          <Link to={`/block/${e.blockNumber}`} className="text-awz-muted font-sans text-xs hover:text-awz-gold flex-shrink-0 hidden sm:block">
             #{e.blockNumber.toLocaleString()}
           </Link>
         </div>
@@ -94,7 +94,7 @@ export function NFTs() {
       <SectionLabel action={
         <div className="flex items-center gap-3">
           {colData && (
-            <span className="inline-flex items-center gap-1.5 text-awz-gold text-xs font-mono whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-awz-gold text-xs font-sans whitespace-nowrap">
               <ImageIcon size={12} /> {colData.total} collection{colData.total !== 1 ? 's' : ''}
             </span>
           )}
@@ -102,7 +102,7 @@ export function NFTs() {
             href="https://rizart.xyz"
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-awz-gold hover:bg-awz-gold-dim text-black font-bold text-xs px-3 py-1.5 rounded-lg transition-all font-mono whitespace-nowrap"
+            className="bg-awz-gold hover:bg-awz-gold-dim text-black font-bold text-xs px-3 py-1.5 rounded-lg transition-all font-sans whitespace-nowrap"
           >
             Open RizArt ↗
           </a>
@@ -120,7 +120,7 @@ export function NFTs() {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`px-4 py-2 rounded-lg text-sm font-mono font-semibold transition-all ${
+            className={`px-4 py-2 rounded-lg text-sm font-sans font-semibold transition-all ${
               tab === t.key ? 'bg-awz-gold text-black' : 'bg-awz-surface border border-awz-border text-awz-muted hover:text-awz-text hover:border-awz-gold/40'
             }`}
           >
@@ -131,7 +131,7 @@ export function NFTs() {
 
       {tab === 'collections' && (
         colLoading ? (
-          <div className="py-16 text-center text-awz-muted text-xs font-mono">LOADING...</div>
+          <div className="py-16 text-center text-awz-muted text-xs font-sans">LOADING...</div>
         ) : collections.length === 0 ? (
           <EmptyState message="NO NFT COLLECTIONS YET" code="nft_collections_empty" />
         ) : (
@@ -139,10 +139,10 @@ export function NFTs() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-awz-bg/40 border-b border-awz-border">
-                  <th className="px-5 py-2.5 text-left text-awz-muted text-xs font-mono uppercase tracking-widest font-normal">Collection</th>
-                  <th className="px-4 py-2.5 text-right text-awz-muted text-xs font-mono uppercase tracking-widest font-normal">Items</th>
-                  <th className="px-4 py-2.5 text-right text-awz-muted text-xs font-mono uppercase tracking-widest font-normal">Floor</th>
-                  <th className="px-5 py-2.5 text-right text-awz-muted text-xs font-mono uppercase tracking-widest font-normal">Volume</th>
+                  <th className="px-5 py-2.5 text-left text-awz-muted text-xs font-sans font-normal">Collection</th>
+                  <th className="px-4 py-2.5 text-right text-awz-muted text-xs font-sans font-normal">Items</th>
+                  <th className="px-4 py-2.5 text-right text-awz-muted text-xs font-sans font-normal">Floor</th>
+                  <th className="px-5 py-2.5 text-right text-awz-muted text-xs font-sans font-normal">Volume</th>
                 </tr>
               </thead>
               <tbody>
@@ -153,17 +153,17 @@ export function NFTs() {
                         {c.imageUrl && <img src={c.imageUrl} alt="" className="w-8 h-8 rounded-md object-cover flex-shrink-0" />}
                         <div>
                           <p className="font-semibold text-awz-text text-sm">{c.name ?? `Collection #${c.collectionId}`}</p>
-                          <p className="text-awz-muted text-xs font-mono">#{c.collectionId}</p>
+                          <p className="text-awz-muted text-xs font-sans">#{c.collectionId}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-sm text-awz-text">
+                    <td className="px-4 py-3 text-right font-sans font-bold text-sm text-awz-text">
                       {c.totalItems.toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-sm text-awz-gold">
+                    <td className="px-4 py-3 text-right font-sans text-sm text-awz-gold">
                       {hasVolume(c.floorPrice) ? `${formatRizAmountStr(c.floorPrice as string)} RIZ` : '—'}
                     </td>
-                    <td className="px-5 py-3 text-right font-mono font-bold text-sm text-awz-text">
+                    <td className="px-5 py-3 text-right font-sans font-bold text-sm text-awz-text">
                       {hasVolume(c.totalVolume) ? `${formatRizAmountStr(c.totalVolume)} RIZ` : '—'}
                     </td>
                   </tr>
@@ -176,21 +176,21 @@ export function NFTs() {
 
       {tab === 'rankings' && (
         rankLoading ? (
-          <div className="py-16 text-center text-awz-muted text-xs font-mono">LOADING...</div>
+          <div className="py-16 text-center text-awz-muted text-xs font-sans">LOADING...</div>
         ) : rankings.length === 0 ? (
           <EmptyState message="NO COLLECTIONS RANKED YET" code="nft_rankings_empty" />
         ) : (
           <Panel>
             {rankings.map((r) => (
               <div key={r.collectionId} className="flex items-center gap-4 px-5 py-3 border-b border-awz-border last:border-0 hover:bg-awz-gold/5 transition-colors">
-                <span className="text-awz-muted font-black font-mono w-6 text-sm flex-shrink-0">#{r.rank}</span>
+                <span className="text-awz-muted font-black font-sans w-6 text-sm flex-shrink-0">#{r.rank}</span>
                 {r.imageUrl && <img src={r.imageUrl} alt="" className="w-8 h-8 rounded-md object-cover flex-shrink-0" />}
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-awz-text text-sm truncate">{r.name ?? `Collection #${r.collectionId}`}</p>
-                  <p className="text-awz-muted text-xs font-mono">{r.totalItems} items · {r.uniqueOwners} owners</p>
+                  <p className="text-awz-muted text-xs font-sans">{r.totalItems} items · {r.uniqueOwners} owners</p>
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <p className="font-bold text-sm text-awz-gold font-mono">
+                  <p className="font-bold text-sm text-awz-gold font-sans">
                     {hasVolume(r.totalVolume) ? `${formatRizAmountStr(r.totalVolume)} RIZ` : '—'}
                   </p>
                   <p className="text-awz-muted text-xs">volume</p>

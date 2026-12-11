@@ -20,21 +20,21 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "test": "tsup && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.7.1",
     "@polkadot/api": "^14.0.0",
+    "@polkadot/keyring": "^13.0.0",
     "@polkadot/types": "^14.0.0",
     "@polkadot/util": "^13.0.0",
-    "@polkadot/util-crypto": "^13.0.0",
-    "@polkadot/keyring": "^13.0.0",
-    "ethers": "^6.17.0"
+    "@polkadot/util-crypto": "^13.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0",
     "tsup": "^8.0.0",
-    "@types/node": "^20.0.0"
+    "typescript": "^5.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

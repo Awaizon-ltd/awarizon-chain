@@ -1,4 +1,4 @@
-//! Substrate Node Template CLI library.
+//! Awarizon node.
 #![warn(missing_docs)]
 
 mod awarizon_rpc;
@@ -8,7 +8,7 @@ mod chain_spec;
 mod cli;
 mod client;
 mod command;
-mod eth;
+mod pq_key;
 mod rpc;
 mod service;
 

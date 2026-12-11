@@ -1,16 +1,11 @@
-// Awarizon chain identity. Accounts are H160/AccountId20 now (the chain's
-// AccountId32 -> H160 hard-reset migration) — `chainId`/`chainIdHex`/
-// `rpcHttpUrl` are new (MetaMask's `wallet_addEthereumChain` needs a
-// numeric chain ID and an http(s) RPC URL, not a genesis hash/SS58 prefix).
-// `tokenDecimals` moved 12 -> 18 (MetaMask hardcodes 18 for any EVM chain's
-// native currency display). `genesisHash`/`ss58Format` are gone — neither
-// concept applies once accounts have no SS58 encoding at all.
+// Awarizon chain identity. Accounts are AccountId32 (blake2_256 of an
+// ML-DSA-65 public key), written as SS58 addresses. There is no EVM, so no
+// EVM chain ID.
 export const AWARIZON_CHAIN = {
   chainName: 'Awarizon Testnet',
-  chainId: 89440,
-  chainIdHex: '0x15d60',
   rpcUrl: 'wss://rpc.awarizon.com',
-  rpcHttpUrl: 'https://rpc.awarizon.com',
+  ss58Format: 42,
+  signatureScheme: 'ML-DSA-65',
   tokenSymbol: 'RIZ',
   tokenDecimals: 18,
   specVersion: 1,

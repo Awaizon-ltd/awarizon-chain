@@ -7,20 +7,16 @@ pub mod apis;
 #[cfg(feature = "runtime-benchmarks")]
 mod benchmarks;
 pub mod configs;
-pub mod precompiles;
+#[cfg(test)]
+mod pq_tests;
 #[cfg(test)]
 mod tests;
 
 extern crate alloc;
 use alloc::vec::Vec;
-use codec::{Decode, Encode};
-use fp_account::EthereumSignature;
-use sp_core::H160;
 use sp_runtime::{
 	generic, impl_opaque_keys,
-	traits::{BlakeTwo256, DispatchInfoOf, Dispatchable, IdentifyAccount, PostDispatchInfoOf, Verify},
-	transaction_validity::{TransactionValidity, TransactionValidityError},
-	DispatchResultWithInfo,
+	traits::{BlakeTwo256, IdentifyAccount, Verify},
 };
 #[cfg(feature = "std")]
 use sp_version::NativeVersion;
@@ -31,7 +27,6 @@ pub use pallet_balances::Call as BalancesCall;
 pub use pallet_timestamp::Call as TimestampCall;
 pub use pallet_awarizon_types;
 pub use pallet_awarizon_state;
-pub use pallet_awarizon_targeting;
 pub use pallet_awarizon_consensus;
 pub use pallet_awarizon_identity;
 pub use pallet_awarizon_links;
@@ -87,10 +82,10 @@ pub const VERSION: RuntimeVersion = RuntimeVersion {
 	spec_name: alloc::borrow::Cow::Borrowed("awarizon"),
 	impl_name: alloc::borrow::Cow::Borrowed("awarizon-node"),
 	authoring_version: 1,
-	spec_version: 4,
+	spec_version: 5,
 	impl_version: 1,
 	apis: apis::RUNTIME_API_VERSIONS,
-	transaction_version: 1,
+	transaction_version: 2,
 	system_version: 1,
 };
 
@@ -116,11 +111,10 @@ pub const DAYS: BlockNumber = HOURS * 24;
 
 pub const BLOCK_HASH_COUNT: BlockNumber = 2400;
 
-// Unit = the base number of indivisible units for balances. 18 decimals
-// (was 12) — MetaMask hardcodes 18 decimals when displaying any EVM chain's
-// native currency, not configurable, so this isn't optional once the
-// account model is EVM-native.
-pub const UNIT: Balance = 1_000_000_000_000_000_000;
+// Unit = the base number of indivisible units for balances: 18 decimals.
+/// 1 RIZ (18 decimals). Defined by `pallet_awarizon_types::RIZ` so the runtime
+/// and every pallet agree on the token's decimals.
+pub const UNIT: Balance = pallet_awarizon_types::RIZ;
 pub const MILLI_UNIT: Balance = UNIT / 1_000;
 pub const MICRO_UNIT: Balance = UNIT / 1_000_000;
 
@@ -133,15 +127,23 @@ pub fn native_version() -> NativeVersion {
 	NativeVersion { runtime_version: VERSION, can_author_with: Default::default() }
 }
 
-/// ECDSA/keccak signature over an H160-derived account — not `MultiSignature`
-/// (sr25519/ed25519/ecdsa-over-AccountId32). This is what makes `AccountId`
-/// below resolve to an Ethereum-shaped H160 instead of a 32-byte key.
-pub type Signature = EthereumSignature;
+/// Post-quantum transaction signature: an ML-DSA-65 (NIST FIPS 204) signature
+/// together with the signer's public key (ML-DSA keys can't be recovered from
+/// a signature). See `awarizon_pq` for the verification rules.
+pub type Signature = awarizon_pq::PqSignature;
 
-/// Resolves to `fp_account::AccountId20` (i.e. `H160`) via `Signature`'s
-/// signer — the same account the chain's EVM side (MetaMask, ethers.js)
-/// already uses, not a separate AccountId32.
-pub type AccountId = <<Signature as Verify>::Signer as IdentifyAccount>::AccountId;
+/// `AccountId32 = blake2_256(ml_dsa_65_public_key)`. An account that has never
+/// signed a transaction has not revealed its public key on chain.
+pub type AccountId = sp_runtime::AccountId32;
+
+// The signature scheme must resolve to exactly this account type.
+const _: fn() = || {
+	fn same<T>(_: core::marker::PhantomData<T>, _: core::marker::PhantomData<T>) {}
+	same(
+		core::marker::PhantomData::<AccountId>,
+		core::marker::PhantomData::<<<Signature as Verify>::Signer as IdentifyAccount>::AccountId>,
+	);
+};
 
 /// Balance of an account.
 pub type Balance = u128;
@@ -155,8 +157,8 @@ pub type Hash = sp_core::H256;
 /// An index to a block.
 pub type BlockNumber = u32;
 
-/// No `MultiAddress`/SS58 lookup needed — the address IS the account id.
-pub type Address = AccountId;
+/// The address format for describing accounts.
+pub type Address = sp_runtime::MultiAddress<AccountId, ()>;
 
 /// Block header type as expected by this runtime.
 pub type Header = generic::Header<BlockNumber, BlakeTwo256>;
@@ -184,102 +186,12 @@ pub type TxExtension = (
 	frame_system::WeightReclaim<Runtime>,
 );
 
-/// `fp_self_contained::UncheckedExtrinsic`, not the plain `generic` one —
-/// this is what lets a raw MetaMask-signed Ethereum transaction ride through
-/// as a self-contained extrinsic instead of needing the normal
-/// signed-extrinsic pipeline.
+/// Unchecked extrinsic type as expected by this runtime.
 pub type UncheckedExtrinsic =
-	fp_self_contained::UncheckedExtrinsic<Address, RuntimeCall, Signature, TxExtension>;
-
-/// Checked extrinsic type — signed info is an `H160` (the Ethereum tx's
-/// recovered sender) for self-contained (Ethereum) calls.
-pub type CheckedExtrinsic =
-	fp_self_contained::CheckedExtrinsic<AccountId, RuntimeCall, TxExtension, H160>;
+	generic::UncheckedExtrinsic<Address, RuntimeCall, Signature, TxExtension>;
 
 /// The payload being signed in transactions.
 pub type SignedPayload = generic::SignedPayload<RuntimeCall, TxExtension>;
-
-/// Converts a raw Ethereum transaction (as submitted over `eth_sendRawTransaction`)
-/// into this runtime's `UncheckedExtrinsic`, wrapped in a bare
-/// `pallet_ethereum::Call::transact`.
-#[derive(Clone)]
-pub struct TransactionConverter<B>(core::marker::PhantomData<B>);
-
-impl<B> Default for TransactionConverter<B> {
-	fn default() -> Self {
-		Self(core::marker::PhantomData)
-	}
-}
-
-impl<B: sp_runtime::traits::Block> fp_rpc::ConvertTransaction<<B as sp_runtime::traits::Block>::Extrinsic>
-	for TransactionConverter<B>
-{
-	fn convert_transaction(&self, transaction: pallet_ethereum::Transaction) -> <B as sp_runtime::traits::Block>::Extrinsic {
-		let extrinsic = UncheckedExtrinsic::new_bare(pallet_ethereum::Call::<Runtime>::transact { transaction }.into());
-		let encoded = extrinsic.encode();
-		<B as sp_runtime::traits::Block>::Extrinsic::decode(&mut &encoded[..])
-			.expect("UncheckedExtrinsic should be decodable from an UncheckedExtrinsic; qed")
-	}
-}
-
-/// Routes a self-contained (i.e. raw Ethereum-signed) `RuntimeCall` through
-/// its own validation/dispatch path instead of the normal signed-extrinsic
-/// one — required by `fp_self_contained::UncheckedExtrinsic` above. Every
-/// non-`Ethereum` call is simply not self-contained, so this has no effect
-/// on how the rest of the chain's (Substrate-signed) extrinsics behave.
-impl fp_self_contained::SelfContainedCall for RuntimeCall {
-	type SignedInfo = H160;
-
-	fn is_self_contained(&self) -> bool {
-		match self {
-			RuntimeCall::Ethereum(call) => call.is_self_contained(),
-			_ => false,
-		}
-	}
-
-	fn check_self_contained(&self) -> Option<Result<Self::SignedInfo, TransactionValidityError>> {
-		match self {
-			RuntimeCall::Ethereum(call) => call.check_self_contained(),
-			_ => None,
-		}
-	}
-
-	fn validate_self_contained(
-		&self,
-		info: &Self::SignedInfo,
-		dispatch_info: &DispatchInfoOf<RuntimeCall>,
-		len: usize,
-	) -> Option<TransactionValidity> {
-		match self {
-			RuntimeCall::Ethereum(call) => call.validate_self_contained(info, dispatch_info, len),
-			_ => None,
-		}
-	}
-
-	fn pre_dispatch_self_contained(
-		&self,
-		info: &Self::SignedInfo,
-		dispatch_info: &DispatchInfoOf<RuntimeCall>,
-		len: usize,
-	) -> Option<Result<(), TransactionValidityError>> {
-		match self {
-			RuntimeCall::Ethereum(call) => call.pre_dispatch_self_contained(info, dispatch_info, len),
-			_ => None,
-		}
-	}
-
-	fn apply_self_contained(
-		self,
-		info: Self::SignedInfo,
-	) -> Option<DispatchResultWithInfo<PostDispatchInfoOf<Self>>> {
-		match self {
-			call @ RuntimeCall::Ethereum(pallet_ethereum::Call::transact { .. }) => {
-				Some(call.dispatch(RuntimeOrigin::from(pallet_ethereum::RawOrigin::EthereumTransaction(info))))
-			}
-			_ => None,
-		}
-	}
-}
 
 /// All migrations of the runtime, aside from the ones declared in the pallets.
 ///
@@ -336,15 +248,9 @@ mod runtime {
 	#[runtime::pallet_index(6)]
 	pub type Sudo = pallet_sudo;
 
-	// Include the custom logic from the pallet-template in the runtime.
-	#[runtime::pallet_index(7)]
-	pub type Template = pallet_template;
-
+	// Indices 7 (template) and 9 (targeting cache) are retired.
 	#[runtime::pallet_index(8)]
 	pub type AwarizonState = pallet_awarizon_state;
-
-	#[runtime::pallet_index(9)]
-	pub type AwarizonTargeting = pallet_awarizon_targeting;
 
 	#[runtime::pallet_index(10)]
 	pub type AwarizonConsensus = pallet_awarizon_consensus;
@@ -370,18 +276,9 @@ mod runtime {
 	#[runtime::pallet_index(17)]
 	pub type AwarizonDex = pallet_awarizon_dex;
 
-	// Frontier/EVM — appended after all existing pallets rather than inserted
-	// mid-list (unlike sysfi-runtime, which puts these at indices 7-10) so
-	// none of pallets 0-17 above get renumbered.
+	/// Rotates Aura/GRANDPA authorities to the validator set elected by
+	/// AwarizonConsensus. Placed after AwarizonState so the epoch's election
+	/// (run in AwarizonState::on_initialize) happens before the rotation.
 	#[runtime::pallet_index(18)]
-	pub type Ethereum = pallet_ethereum;
-
-	#[runtime::pallet_index(19)]
-	pub type EVM = pallet_evm;
-
-	#[runtime::pallet_index(20)]
-	pub type EVMChainId = pallet_evm_chain_id;
-
-	#[runtime::pallet_index(21)]
-	pub type BaseFee = pallet_base_fee;
+	pub type Session = pallet_session;
 }

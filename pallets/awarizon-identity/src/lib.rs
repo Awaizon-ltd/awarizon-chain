@@ -15,9 +15,10 @@ pub mod pallet {
     use alloc::vec::Vec;
     use frame_support::{
         pallet_prelude::*,
-        traits::ConstU32,
+        traits::{ConstU32, ReservableCurrency, BalanceStatus},
         BoundedVec,
     };
+    use sp_runtime::traits::SaturatedConversion;
     use frame_system::pallet_prelude::*;
     use pallet_awarizon_types::{
         IdentityRecord,
@@ -30,6 +31,13 @@ pub mod pallet {
         type RuntimeEvent: From<Event<Self>>
             + IsType<<Self as frame_system::Config>::RuntimeEvent>;
         type WeightInfo: WeightInfo;
+        type Currency: ReservableCurrency<Self::AccountId>;
+        /// Reserved while an identity record exists (pays for its storage).
+        type IdentityDeposit: Get<u128>;
+        /// Reserved while a .riz name is held, for names of 8+ characters. Each
+        /// character shorter doubles it (3 characters = 32x), so short names
+        /// can't be squatted for free.
+        type NameDepositBase: Get<u128>;
     }
 
     pub trait WeightInfo {
@@ -74,6 +82,10 @@ pub mod pallet {
     #[pallet::storage]
     pub type TotalIdentities<T: Config> = StorageValue<_, u32, ValueQuery>;
 
+    /// Deposit reserved for the .riz name an account holds.
+    #[pallet::storage]
+    pub type NameDeposits<T: Config> = StorageMap<_, Blake2_128Concat, T::AccountId, u128, ValueQuery>;
+
     #[pallet::pallet]
     pub struct Pallet<T>(_);
 
@@ -100,6 +112,8 @@ pub mod pallet {
             from: T::AccountId,
             to: T::AccountId,
         },
+        NameReleased { account: T::AccountId, name: Vec<u8> },
+        IdentityCleared { account: T::AccountId },
     }
 
     // ================================================================
@@ -117,6 +131,14 @@ pub mod pallet {
         IdentityNotFound,
         NotNameOwner,
         TransferTargetHasName,
+        /// A display name, bio, avatar URI or website is longer than allowed.
+        FieldTooLong,
+        /// Not enough free balance for the deposit.
+        InsufficientDeposit,
+        /// The target account has no identity to receive the name.
+        TransferTargetHasNoIdentity,
+        /// The account holds no .riz name.
+        NoName,
     }
 
     // ================================================================
@@ -142,26 +164,43 @@ pub mod pallet {
                 Error::<T>::IdentityAlreadyRegistered
             );
 
-            if let Some(ref name_bytes) = riz_name {
-                Self::validate_riz_name(name_bytes)?;
-                let bounded_name: BoundedVec<u8, ConstU32<32>> = name_bytes
-                    .clone()
-                    .try_into()
-                    .map_err(|_| Error::<T>::NameTooLong)?;
-                ensure!(
-                    !RizNameRegistry::<T>::contains_key(&bounded_name),
-                    Error::<T>::NameAlreadyTaken
-                );
-                RizNameRegistry::<T>::insert(&bounded_name, &who);
+            let display_name = Self::bound(display_name)?;
+            let bio = Self::bound(bio)?;
+            let avatar_uri = Self::bound(avatar_uri)?;
+            let website = Self::bound(website)?;
+
+            let bounded_name = match riz_name.as_ref() {
+                Some(name_bytes) => {
+                    Self::validate_riz_name(name_bytes)?;
+                    let bounded: BoundedVec<u8, ConstU32<32>> = name_bytes
+                        .clone()
+                        .try_into()
+                        .map_err(|_| Error::<T>::NameTooLong)?;
+                    ensure!(
+                        !RizNameRegistry::<T>::contains_key(&bounded),
+                        Error::<T>::NameAlreadyTaken
+                    );
+                    Some(bounded)
+                },
+                None => None,
+            };
+
+            let name_deposit = bounded_name.as_ref().map(|n| Self::name_deposit(n.len())).unwrap_or(0);
+            let total_deposit = T::IdentityDeposit::get().saturating_add(name_deposit);
+            T::Currency::reserve(&who, total_deposit.saturated_into())
+                .map_err(|_| Error::<T>::InsufficientDeposit)?;
+            if let Some(ref n) = bounded_name {
+                RizNameRegistry::<T>::insert(n, &who);
+                NameDeposits::<T>::insert(&who, name_deposit);
             }
 
             let block = frame_system::Pallet::<T>::block_number();
             let record = IdentityRecord {
-                riz_name: riz_name.as_ref().map(|n| n.clone().try_into().unwrap_or_default()),
-                display_name: display_name.map(|d| d.try_into().unwrap_or_default()),
-                bio: bio.map(|b| b.try_into().unwrap_or_default()),
-                avatar_uri: avatar_uri.map(|a| a.try_into().unwrap_or_default()),
-                website: website.map(|w| w.try_into().unwrap_or_default()),
+                riz_name: bounded_name,
+                display_name,
+                bio,
+                avatar_uri,
+                website,
                 registered_at: block,
                 verified: false,
                 reputation_score: REPUTATION_BASE_IDENTITY,
@@ -187,17 +226,17 @@ pub mod pallet {
 
             IdentityRecords::<T>::try_mutate(&who, |maybe_record| -> DispatchResult {
                 let record = maybe_record.as_mut().ok_or(Error::<T>::IdentityNotFound)?;
-                if let Some(d) = display_name {
-                    record.display_name = Some(d.try_into().unwrap_or_default());
+                if let Some(d) = Self::bound(display_name)? {
+                    record.display_name = Some(d);
                 }
-                if let Some(b) = bio {
-                    record.bio = Some(b.try_into().unwrap_or_default());
+                if let Some(b) = Self::bound(bio)? {
+                    record.bio = Some(b);
                 }
-                if let Some(a) = avatar_uri {
-                    record.avatar_uri = Some(a.try_into().unwrap_or_default());
+                if let Some(a) = Self::bound(avatar_uri)? {
+                    record.avatar_uri = Some(a);
                 }
-                if let Some(w) = website {
-                    record.website = Some(w.try_into().unwrap_or_default());
+                if let Some(w) = Self::bound(website)? {
+                    record.website = Some(w);
                 }
                 Self::deposit_event(Event::IdentityUpdated { account: who.clone() });
                 Ok(())
@@ -213,8 +252,20 @@ pub mod pallet {
                 .ok_or(Error::<T>::IdentityNotFound)?;
             let name = sender_record.riz_name.clone().ok_or(Error::<T>::IdentityNotFound)?;
 
-            if let Some(target_record) = IdentityRecords::<T>::get(&to) {
-                ensure!(target_record.riz_name.is_none(), Error::<T>::TransferTargetHasName);
+            let target_record =
+                IdentityRecords::<T>::get(&to).ok_or(Error::<T>::TransferTargetHasNoIdentity)?;
+            ensure!(target_record.riz_name.is_none(), Error::<T>::TransferTargetHasName);
+
+            // The name's deposit moves with it, still reserved, to the new owner.
+            let deposit = NameDeposits::<T>::take(&who);
+            if deposit > 0 {
+                T::Currency::repatriate_reserved(
+                    &who,
+                    &to,
+                    deposit.saturated_into(),
+                    BalanceStatus::Reserved,
+                )?;
+                NameDeposits::<T>::insert(&to, deposit);
             }
 
             RizNameRegistry::<T>::insert(&name, &to);
@@ -271,6 +322,35 @@ pub mod pallet {
             })?;
             Ok(())
         }
+
+        /// Give up your .riz name and get its deposit back.
+        #[pallet::call_index(5)]
+        #[pallet::weight(T::WeightInfo::transfer_name())]
+        pub fn release_name(origin: OriginFor<T>) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+            let name = IdentityRecords::<T>::try_mutate(&who, |maybe| -> Result<_, DispatchError> {
+                let record = maybe.as_mut().ok_or(Error::<T>::IdentityNotFound)?;
+                record.riz_name.take().ok_or(Error::<T>::NoName.into())
+            })?;
+            Self::release_name_deposit(&who, &name);
+            Self::deposit_event(Event::NameReleased { account: who, name: name.into_inner() });
+            Ok(())
+        }
+
+        /// Delete your identity (and name, if any) and get all deposits back.
+        #[pallet::call_index(6)]
+        #[pallet::weight(T::WeightInfo::transfer_name())]
+        pub fn clear_identity(origin: OriginFor<T>) -> DispatchResult {
+            let who = ensure_signed(origin)?;
+            let record = IdentityRecords::<T>::take(&who).ok_or(Error::<T>::IdentityNotFound)?;
+            if let Some(name) = record.riz_name {
+                Self::release_name_deposit(&who, &name);
+            }
+            T::Currency::unreserve(&who, T::IdentityDeposit::get().saturated_into());
+            TotalIdentities::<T>::mutate(|t| *t = t.saturating_sub(1));
+            Self::deposit_event(Event::IdentityCleared { account: who });
+            Ok(())
+        }
     }
 
     // ================================================================
@@ -278,6 +358,30 @@ pub mod pallet {
     // ================================================================
 
     impl<T: Config> Pallet<T> {
+        /// Deposit for holding a name of `len` characters.
+        pub fn name_deposit(len: usize) -> u128 {
+            let shortfall = 8usize.saturating_sub(len).min(16) as u32;
+            T::NameDepositBase::get().saturating_mul(1u128 << shortfall)
+        }
+
+        fn release_name_deposit(who: &T::AccountId, name: &BoundedVec<u8, ConstU32<32>>) {
+            RizNameRegistry::<T>::remove(name);
+            let deposit = NameDeposits::<T>::take(who);
+            if deposit > 0 {
+                T::Currency::unreserve(who, deposit.saturated_into());
+            }
+        }
+
+        /// Bound an optional field, rejecting (not truncating) values that are too long.
+        fn bound<const N: u32>(
+            v: Option<Vec<u8>>,
+        ) -> Result<Option<BoundedVec<u8, ConstU32<N>>>, DispatchError> {
+            match v {
+                None => Ok(None),
+                Some(bytes) => Ok(Some(bytes.try_into().map_err(|_| Error::<T>::FieldTooLong)?)),
+            }
+        }
+
         pub fn validate_riz_name(name: &[u8]) -> DispatchResult {
             ensure!(name.len() >= MIN_RIZ_NAME_LENGTH as usize, Error::<T>::NameTooShort);
             ensure!(name.len() <= MAX_RIZ_NAME_LENGTH as usize, Error::<T>::NameTooLong);

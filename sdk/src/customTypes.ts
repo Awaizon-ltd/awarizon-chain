@@ -5,6 +5,25 @@
 //   node/src/awarizon_rpc.rs
 
 export const awarizonTypes = {
+  // primitives/awarizon-pq/src/lib.rs — post-quantum account signatures.
+  // With runtime metadata, polkadot.js takes `ExtrinsicSignature`/`Address`/
+  // `AccountId` from the UncheckedExtrinsic type params anyway; these keep the
+  // registry right before metadata loads and for offline encoding. The SCALE
+  // encoding of PqSignature is `public ‖ signature` (5261 bytes, no prefixes).
+  // The 3309-byte signature is split as `([u8; 2048], [u8; 1261])`, matching the
+  // runtime metadata: polkadot.js rejects fixed arrays longer than 2048. The
+  // encoded bytes are identical to a single `[u8; 3309]`.
+  AccountId: 'AccountId32',
+  Address: 'MultiAddress',
+  LookupSource: 'MultiAddress',
+  MlDsaPublic: '[u8; 1952]',
+  MlDsaSignature: '([u8; 2048], [u8; 1261])',
+  PqSignature: {
+    public: 'MlDsaPublic',
+    signature: 'MlDsaSignature',
+  },
+  ExtrinsicSignature: 'PqSignature',
+
   // pallets/awarizon-types/src/lib.rs — enum AppCategory
   AppCategory: {
     _enum: [

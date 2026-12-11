@@ -3,7 +3,8 @@ use crate::mock::*;
 use crate::pallet::{
     ActiveValidators, ConsensusEpoch, Delegations, Error, Event, EpochRewardHistory,
     InsurancePoolBalance, PendingDelegatorRewards, TotalValidatorCount, ValidatorDelegatedStake,
-    ValidatorRewardDestination, Validators, YieldReserveRemaining,
+    ValidatorRewardDestination, Validators, YieldReserveRemaining, PendingCommission,
+    Unbonding, CompensationClaimed, RegisteredValidatorCount, RewardPerStake, EpochFeesCollected,
 };
 use crate::performance::PerformanceCalculator;
 use crate::{SlashReason, ValidatorInfo};
@@ -303,7 +304,7 @@ fn update_performance_ok() {
             COUNTRY_US,
         ));
         assert_ok!(AwarizonConsensus::update_performance(
-            RuntimeOrigin::signed(V2), // any signed origin
+            RuntimeOrigin::root(), // any signed origin
             V1,
             9_000, // uptime
             8_000, // finality
@@ -321,7 +322,7 @@ fn update_performance_fails_not_found() {
     new_test_ext().execute_with(|| {
         assert_noop!(
             AwarizonConsensus::update_performance(
-                RuntimeOrigin::signed(V2),
+                RuntimeOrigin::root(),
                 V1,
                 10_000,
                 10_000,
@@ -342,7 +343,7 @@ fn run_epoch_election_selects_registered_validator() {
             COUNTRY_US,
         ));
         assert_ok!(AwarizonConsensus::run_epoch_election(
-            RuntimeOrigin::signed(V2),
+            RuntimeOrigin::root(),
             1,
         ));
         let active = ActiveValidators::<Test>::get();
@@ -423,6 +424,14 @@ fn insurance_account() -> u64 {
     PalletId(*b"riz/insr").into_account_truncating()
 }
 
+/// Settled plus not-yet-settled reward a delegator is owed from a validator.
+fn delegator_owed(delegator: u64, validator: u64) -> u128 {
+    PendingDelegatorRewards::<Test>::get(delegator, validator)
+        + Delegations::<Test>::get(delegator, validator)
+            .map(|d| AwarizonConsensus::unsettled_reward(&d))
+            .unwrap_or(0)
+}
+
 fn last_event() -> RuntimeEvent {
     System::events().pop().expect("an event was emitted").event
 }
@@ -437,7 +446,9 @@ fn set_commission_ok_and_rejects_over_max() {
             COUNTRY_US,
         ));
         assert_ok!(AwarizonConsensus::set_commission(RuntimeOrigin::signed(V1), 15));
-        assert_eq!(Validators::<Test>::get(V1).unwrap().commission, 15);
+        // Scheduled for the next epoch, not applied immediately.
+        assert_eq!(Validators::<Test>::get(V1).unwrap().commission, 10);
+        assert_eq!(PendingCommission::<Test>::get(V1), Some((15, 1)));
         assert_noop!(
             AwarizonConsensus::set_commission(RuntimeOrigin::signed(V1), 21),
             Error::<Test>::CommissionTooHigh
@@ -483,12 +494,17 @@ fn distribute_epoch_rewards_pays_validator_and_delegator() {
         assert!(info.pending_validator_reward > 0, "validator should have a pending reward");
 
         // Delegator earned its share, net of commission.
-        let delegator_reward = PendingDelegatorRewards::<Test>::get(V2, V1);
+        let delegator_reward = delegator_owed(V2, V1);
         assert!(delegator_reward > 0, "delegator should have a pending reward");
 
+        // The payout is followed by the election for the next epoch.
+        assert!(System::events().iter().any(|r| matches!(
+            r.event,
+            RuntimeEvent::AwarizonConsensus(Event::RewardsDistributed { epoch: 1, .. })
+        )));
         assert!(matches!(
             last_event(),
-            RuntimeEvent::AwarizonConsensus(Event::RewardsDistributed { epoch: 1, .. })
+            RuntimeEvent::AwarizonConsensus(Event::EpochElectionCompleted { epoch: 1, .. })
         ));
         assert!(EpochRewardHistory::<Test>::get(1).is_some());
 
@@ -539,11 +555,11 @@ fn report_offline_slashes_and_funds_insurance_pool() {
         assert_ok!(AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500_000));
 
         assert_noop!(
-            AwarizonConsensus::report_offline(RuntimeOrigin::signed(V3), V1, 50),
+            AwarizonConsensus::report_offline(RuntimeOrigin::root(), V1, 50),
             Error::<Test>::InsufficientEvidence
         );
 
-        assert_ok!(AwarizonConsensus::report_offline(RuntimeOrigin::signed(V3), V1, 100));
+        assert_ok!(AwarizonConsensus::report_offline(RuntimeOrigin::root(), V1, 100));
 
         let info = Validators::<Test>::get(V1).unwrap();
         assert_eq!(info.slash_count, 1);
@@ -630,6 +646,7 @@ fn three_layer_distribution_works() {
             epoch_registered: 0,
             commission: 10,
             pending_validator_reward: 0,
+            last_slash_nonce: 0,
         });
 
         let fee_amt = 10_000u128;
@@ -684,12 +701,19 @@ fn three_layer_distribution_works() {
         // reason V1 and V3 end up with different totals is layers 2 and 3.
         assert_eq!(base_per_validator, base_pool / active_count);
 
-        assert_eq!(PendingDelegatorRewards::<Test>::get(V2, V1), v1_delegator_distributable);
-        assert!(PendingDelegatorRewards::<Test>::get(V2, V1) > 0);
+        // Per-stake accounting rounds down by at most a few planck.
+        let owed = delegator_owed(V2, V1);
+        assert!(owed <= v1_delegator_distributable && v1_delegator_distributable - owed <= 1);
+        assert!(owed > 0);
 
+        // The payout is followed by the election for the next epoch.
+        assert!(System::events().iter().any(|r| matches!(
+            r.event,
+            RuntimeEvent::AwarizonConsensus(Event::RewardsDistributed { epoch: 1, .. })
+        )));
         assert!(matches!(
             last_event(),
-            RuntimeEvent::AwarizonConsensus(Event::RewardsDistributed { epoch: 1, .. })
+            RuntimeEvent::AwarizonConsensus(Event::EpochElectionCompleted { epoch: 1, .. })
         ));
     });
 }
@@ -736,7 +760,7 @@ fn run_epoch_election_caps_active_set_at_21() {
         }
         assert_eq!(TotalValidatorCount::<Test>::get(), 25);
 
-        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::signed(V1), 1));
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 1));
         let active = ActiveValidators::<Test>::get();
         assert_eq!(active.len(), 21, "active set must be capped at MAX_ACTIVE_VALIDATORS");
     });
@@ -749,6 +773,12 @@ fn init_yield_reserve_requires_root() {
             AwarizonConsensus::init_yield_reserve(RuntimeOrigin::signed(V1)),
             frame_support::error::BadOrigin
         );
+        // Syncs to the reserve account's real balance...
+        Balances::make_free_balance_be(&yield_reserve_account(), 5_000);
+        assert_ok!(AwarizonConsensus::init_yield_reserve(RuntimeOrigin::root()));
+        assert_eq!(YieldReserveRemaining::<Test>::get(), 5_000);
+        // ...capped at the 250M allocation.
+        Balances::make_free_balance_be(&yield_reserve_account(), YIELD_RESERVE_TOTAL * 2);
         assert_ok!(AwarizonConsensus::init_yield_reserve(RuntimeOrigin::root()));
         assert_eq!(YieldReserveRemaining::<Test>::get(), YIELD_RESERVE_TOTAL);
     });
@@ -856,5 +886,209 @@ fn claim_validator_reward_without_destination_still_pays_self() {
         let before = Balances::free_balance(V1);
         assert_ok!(AwarizonConsensus::claim_validator_reward(RuntimeOrigin::signed(V1)));
         assert_eq!(Balances::free_balance(V1), before + 300);
+    });
+}
+
+// ================================================================
+// Permission and accounting fixes
+// ================================================================
+
+fn register(v: u64, region: u8, country: u8) {
+    assert_ok!(AwarizonConsensus::register_validator(RuntimeOrigin::signed(v), STAKE, region, country));
+}
+
+#[test]
+fn privileged_calls_reject_signed_origins() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_noop!(
+            AwarizonConsensus::update_performance(RuntimeOrigin::signed(V2), V1, 0, 0, 0),
+            frame_support::error::BadOrigin
+        );
+        assert_noop!(
+            AwarizonConsensus::report_offline(RuntimeOrigin::signed(V2), V1, 1_000),
+            frame_support::error::BadOrigin
+        );
+        assert_noop!(
+            AwarizonConsensus::run_epoch_election(RuntimeOrigin::signed(V2), 99),
+            frame_support::error::BadOrigin
+        );
+    });
+}
+
+#[test]
+fn election_epoch_cannot_go_backwards() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 5));
+        assert_eq!(ConsensusEpoch::<Test>::get(), 5);
+        assert_noop!(
+            AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 4),
+            Error::<Test>::StaleEpoch
+        );
+    });
+}
+
+#[test]
+fn slash_compensation_is_claimable_once_per_slash() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500));
+        Balances::make_free_balance_be(&insurance_account(), 1_000_000);
+        InsurancePoolBalance::<Test>::put(1_000_000);
+        assert_ok!(AwarizonConsensus::report_double_sign(RuntimeOrigin::root(), V1));
+
+        assert_ok!(AwarizonConsensus::claim_slash_compensation(RuntimeOrigin::signed(V2), V1));
+        assert_noop!(
+            AwarizonConsensus::claim_slash_compensation(RuntimeOrigin::signed(V2), V1),
+            Error::<Test>::CompensationAlreadyClaimed
+        );
+        assert!(CompensationClaimed::<Test>::get(V2, V1) > 0);
+    });
+}
+
+#[test]
+fn delegations_made_after_a_slash_get_no_compensation() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        Balances::make_free_balance_be(&insurance_account(), 1_000_000);
+        InsurancePoolBalance::<Test>::put(1_000_000);
+        assert_ok!(AwarizonConsensus::update_performance(RuntimeOrigin::root(), V1, 10_000, 10_000, 10_000));
+        assert_ok!(AwarizonConsensus::report_offline(RuntimeOrigin::root(), V1, 200));
+        assert_ok!(AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500));
+        assert_noop!(
+            AwarizonConsensus::claim_slash_compensation(RuntimeOrigin::signed(V2), V1),
+            Error::<Test>::CompensationAlreadyClaimed
+        );
+    });
+}
+
+#[test]
+fn undelegate_unbonds_then_withdraws() {
+    new_test_ext().execute_with(|| {
+        System::set_block_number(1);
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500));
+        assert_ok!(AwarizonConsensus::undelegate_stake(RuntimeOrigin::signed(V2), V1));
+        assert_eq!(Balances::reserved_balance(V2), 500);
+        assert_eq!(Unbonding::<Test>::get(V2).len(), 1);
+        assert_noop!(
+            AwarizonConsensus::withdraw_unbonded(RuntimeOrigin::signed(V2)),
+            Error::<Test>::NothingToWithdraw
+        );
+        System::set_block_number(1 + pallet_awarizon_types::constants::STAKING_UNBONDING_BLOCKS as u64);
+        assert_ok!(AwarizonConsensus::withdraw_unbonded(RuntimeOrigin::signed(V2)));
+        assert_eq!(Balances::reserved_balance(V2), 0);
+    });
+}
+
+#[test]
+fn unregister_validator_leaves_elections_and_unbonds() {
+    new_test_ext().execute_with(|| {
+        System::set_block_number(1);
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_eq!(TotalValidatorCount::<Test>::get(), 1);
+        assert_ok!(AwarizonConsensus::unregister_validator(RuntimeOrigin::signed(V1)));
+        let info = Validators::<Test>::get(V1).unwrap();
+        assert!(!info.is_active);
+        assert_eq!(info.self_stake, 0);
+        assert_eq!(TotalValidatorCount::<Test>::get(), 0);
+        assert_eq!(RegisteredValidatorCount::<Test>::get(), 1);
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 1));
+        assert!(ActiveValidators::<Test>::get().is_empty());
+        // Deactivation is idempotent: slashing an inactive validator does not
+        // decrement the active counters again.
+        assert_ok!(AwarizonConsensus::slash_validator(RuntimeOrigin::root(), V1, 0));
+        assert_eq!(TotalValidatorCount::<Test>::get(), 0);
+    });
+}
+
+#[test]
+fn rewards_only_go_to_the_elected_set() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 0));
+        // V3 registers after the election: not in the active set this epoch.
+        register(V3, REGION_EU, COUNTRY_DE);
+        let fee_amt = 10_000u128;
+        Balances::make_free_balance_be(&fee_pool_account(), fee_amt);
+        AwarizonConsensus::deposit_fee(fee_amt);
+        assert_ok!(AwarizonConsensus::distribute_epoch_rewards(1));
+        assert!(Validators::<Test>::get(V1).unwrap().pending_validator_reward > 0);
+        assert_eq!(Validators::<Test>::get(V3).unwrap().pending_validator_reward, 0);
+        // V3 is elected for the next epoch.
+        assert!(ActiveValidators::<Test>::get().contains(&V3));
+        assert_eq!(EpochFeesCollected::<Test>::get(), 0);
+    });
+}
+
+#[test]
+fn commission_change_applies_at_next_epoch() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 0));
+        assert_ok!(AwarizonConsensus::set_commission(RuntimeOrigin::signed(V1), 20));
+        Balances::make_free_balance_be(&fee_pool_account(), 10_000);
+        AwarizonConsensus::deposit_fee(10_000);
+        assert_ok!(AwarizonConsensus::distribute_epoch_rewards(1));
+        assert_eq!(Validators::<Test>::get(V1).unwrap().commission, 20);
+        assert!(PendingCommission::<Test>::get(V1).is_none());
+    });
+}
+
+#[test]
+fn delegator_reward_survives_undelegation_and_is_claimable() {
+    new_test_ext().execute_with(|| {
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_ok!(AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500));
+        assert_ok!(AwarizonConsensus::run_epoch_election(RuntimeOrigin::root(), 0));
+        Balances::make_free_balance_be(&fee_pool_account(), 1_000_000);
+        AwarizonConsensus::deposit_fee(1_000_000);
+        assert_ok!(AwarizonConsensus::distribute_epoch_rewards(1));
+        assert!(RewardPerStake::<Test>::get(V1) > 0);
+        let owed = delegator_owed(V2, V1);
+        assert!(owed > 0);
+        assert_ok!(AwarizonConsensus::undelegate_stake(RuntimeOrigin::signed(V2), V1));
+        assert_eq!(PendingDelegatorRewards::<Test>::get(V2, V1), owed);
+        let before = Balances::free_balance(V2);
+        assert_ok!(AwarizonConsensus::claim_all_delegation_rewards(RuntimeOrigin::signed(V2)));
+        assert_eq!(Balances::free_balance(V2), before + owed);
+    });
+}
+
+#[test]
+fn delegation_count_is_capped() {
+    new_test_ext().execute_with(|| {
+        crate::pallet::DelegationCount::<Test>::insert(
+            V2,
+            pallet_awarizon_types::constants::MAX_DELEGATIONS_PER_DELEGATOR,
+        );
+        register(V1, REGION_NA, COUNTRY_US);
+        assert_noop!(
+            AwarizonConsensus::delegate_stake(RuntimeOrigin::signed(V2), V1, 500),
+            Error::<Test>::TooManyDelegations
+        );
+    });
+}
+
+#[test]
+fn genesis_validators_are_registered_staked_and_elected() {
+    use sp_runtime::BuildStorage;
+    let mut t = frame_system::GenesisConfig::<Test>::default().build_storage().unwrap();
+    pallet_balances::GenesisConfig::<Test> {
+        balances: vec![(V1, 1_000_000), (V3, 1_000_000)],
+        ..Default::default()
+    }
+    .assimilate_storage(&mut t)
+    .unwrap();
+    crate::GenesisConfig::<Test> {
+        initial_validators: vec![(V1, STAKE, REGION_NA, COUNTRY_US), (V3, STAKE, REGION_EU, COUNTRY_DE)],
+    }
+    .assimilate_storage(&mut t)
+    .unwrap();
+    sp_io::TestExternalities::new(t).execute_with(|| {
+        assert_eq!(Balances::reserved_balance(V1), STAKE);
+        assert_eq!(RegisteredValidatorCount::<Test>::get(), 2);
+        assert_eq!(ActiveValidators::<Test>::get().to_vec(), vec![V1, V3]);
     });
 }

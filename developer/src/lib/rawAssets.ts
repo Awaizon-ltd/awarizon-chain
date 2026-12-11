@@ -1,5 +1,5 @@
 import type { ApiPromise } from '@polkadot/api'
-import type { KeyringPair } from '@polkadot/keyring/types'
+import { createPqSigner, type PqKeypair } from 'awarizon.js'
 
 // awarizon.js's AssetsModule wraps pallet_assets create/mint/transfer/burn
 // but has no way to list assets or set name/symbol/decimals — pallet_assets
@@ -16,7 +16,8 @@ export interface InjectedSignerLike {
 
 export interface SigningContext {
   address: string
-  pair: KeyringPair | null
+  // Local ML-DSA-65 key pair (Signer.getKeypair()), or null for extension accounts
+  pair: PqKeypair | null
   injectedSigner: InjectedSignerLike | null
 }
 
@@ -53,7 +54,7 @@ export function setAssetMetadata(
 
 // Mirrors awarizon.js's internal submitAndWait (not part of its public
 // API), so extrinsics the SDK doesn't wrap can still be signed the same
-// way — via a local keypair or the browser extension's injected signer.
+// way — via a local ML-DSA key pair or the browser extension's injected signer.
 function signAndSend(
   extrinsic: any,
   ctx: SigningContext,
@@ -70,7 +71,9 @@ function signAndSend(
     }
 
     if (ctx.pair) {
-      extrinsic.signAndSend(ctx.pair, callback).catch(reject)
+      extrinsic
+        .signAndSend(ctx.address, { signer: createPqSigner(extrinsic.registry, ctx.pair) }, callback)
+        .catch(reject)
     } else if (ctx.injectedSigner) {
       extrinsic
         .signAndSend(ctx.address, { signer: ctx.injectedSigner }, callback)

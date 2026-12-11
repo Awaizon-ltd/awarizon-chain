@@ -1,16 +1,14 @@
 #[cfg(feature = "runtime-benchmarks")]
 use crate::benchmarking::{inherent_benchmark_data, RemarkBuilder, TransferKeepAliveBuilder};
-use crate::{chain_spec, cli::{Cli, Subcommand}, eth::db_config_dir, service};
-use fc_db::kv::frontier_database_dir;
+use crate::{chain_spec, cli::{Cli, Subcommand}, service};
 #[cfg(feature = "runtime-benchmarks")]
 use frame_benchmarking_cli::{BenchmarkCmd, ExtrinsicFactory, SUBSTRATE_REFERENCE_HARDWARE};
 use sc_cli::SubstrateCli;
-use sc_service::DatabaseSource;
 #[cfg(feature = "runtime-benchmarks")]
 use sc_service::PartialComponents;
-use solochain_template_runtime::Block;
+use awarizon_runtime::Block;
 #[cfg(feature = "runtime-benchmarks")]
-use solochain_template_runtime::{genesis_config_presets::baltathar, EXISTENTIAL_DEPOSIT};
+use awarizon_runtime::{genesis_config_presets::bob, EXISTENTIAL_DEPOSIT};
 
 impl SubstrateCli for Cli {
 	fn impl_name() -> String {
@@ -54,6 +52,7 @@ pub fn run() -> sc_cli::Result<()> {
 
 	match &cli.subcommand {
 		Some(Subcommand::Key(cmd)) => cmd.run(&cli),
+		Some(Subcommand::PqKey(cmd)) => cmd.run(),
 		Some(Subcommand::BuildSpec(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.sync_run(|config| cmd.run(config.chain_spec, config.network))
@@ -61,55 +60,42 @@ pub fn run() -> sc_cli::Result<()> {
 		Some(Subcommand::CheckBlock(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.async_run(|mut config| {
-				let (client, _, import_queue, task_manager, _) =
-					service::new_chain_ops(&mut config, &cli.eth)?;
+				let (client, _, import_queue, task_manager) =
+					service::new_chain_ops(&mut config)?;
 				Ok((cmd.run(client, import_queue), task_manager))
 			})
 		},
 		Some(Subcommand::ExportBlocks(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.async_run(|mut config| {
-				let (client, _, _, task_manager, _) = service::new_chain_ops(&mut config, &cli.eth)?;
+				let (client, _, _, task_manager) = service::new_chain_ops(&mut config)?;
 				Ok((cmd.run(client, config.database), task_manager))
 			})
 		},
 		Some(Subcommand::ExportState(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.async_run(|mut config| {
-				let (client, _, _, task_manager, _) = service::new_chain_ops(&mut config, &cli.eth)?;
+				let (client, _, _, task_manager) = service::new_chain_ops(&mut config)?;
 				Ok((cmd.run(client, config.chain_spec), task_manager))
 			})
 		},
 		Some(Subcommand::ImportBlocks(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.async_run(|mut config| {
-				let (client, _, import_queue, task_manager, _) =
-					service::new_chain_ops(&mut config, &cli.eth)?;
+				let (client, _, import_queue, task_manager) =
+					service::new_chain_ops(&mut config)?;
 				Ok((cmd.run(client, import_queue), task_manager))
 			})
 		},
 		Some(Subcommand::PurgeChain(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
-			runner.sync_run(|config| {
-				// Also purge the Frontier ParityDb directory, not just the
-				// normal Substrate one — without this, `purge-chain` would
-				// silently leave the Ethereum block-mapping DB behind.
-				let db_config_dir = db_config_dir(&config);
-				let frontier_database_config = match config.database {
-					DatabaseSource::ParityDb { .. } => {
-						DatabaseSource::ParityDb { path: frontier_database_dir(&db_config_dir, "paritydb") }
-					},
-					_ => return Err(format!("Cannot purge `{:?}` database", config.database).into()),
-				};
-				cmd.run(frontier_database_config)?;
-				cmd.run(config.database)
-			})
+			runner.sync_run(|config| cmd.run(config.database))
 		},
 		Some(Subcommand::Revert(cmd)) => {
 			let runner = cli.create_runner(cmd)?;
 			runner.async_run(|mut config| {
-				let (client, backend, _, task_manager, _) =
-					service::new_chain_ops(&mut config, &cli.eth)?;
+				let (client, backend, _, task_manager) =
+					service::new_chain_ops(&mut config)?;
 				let aux_revert = Box::new(|client, _, blocks| {
 					sc_consensus_grandpa::revert(client, blocks)?;
 					Ok(())
@@ -139,7 +125,7 @@ pub fn run() -> sc_cli::Result<()> {
 						))
 					},
 					BenchmarkCmd::Block(cmd) => {
-						let PartialComponents { client, .. } = service::new_partial(&config, &cli.eth)?;
+						let PartialComponents { client, .. } = service::new_partial(&config)?;
 						cmd.run(client)
 					},
 					#[cfg(not(feature = "runtime-benchmarks"))]
@@ -150,14 +136,14 @@ pub fn run() -> sc_cli::Result<()> {
 					#[cfg(feature = "runtime-benchmarks")]
 					BenchmarkCmd::Storage(cmd) => {
 						let PartialComponents { client, backend, .. } =
-							service::new_partial(&config, &cli.eth)?;
+							service::new_partial(&config)?;
 						let db = backend.expose_db();
 						let storage = backend.expose_storage();
 
 						cmd.run(config, client, db, storage)
 					},
 					BenchmarkCmd::Overhead(cmd) => {
-						let PartialComponents { client, .. } = service::new_partial(&config, &cli.eth)?;
+						let PartialComponents { client, .. } = service::new_partial(&config)?;
 						let ext_builder = RemarkBuilder::new(client.clone());
 
 						cmd.run(
@@ -170,16 +156,13 @@ pub fn run() -> sc_cli::Result<()> {
 						)
 					},
 					BenchmarkCmd::Extrinsic(cmd) => {
-						let PartialComponents { client, .. } = service::new_partial(&config, &cli.eth)?;
+						let PartialComponents { client, .. } = service::new_partial(&config)?;
 						// Register the *Remark* and *TKA* builders.
 						let ext_factory = ExtrinsicFactory(vec![
 							Box::new(RemarkBuilder::new(client.clone())),
 							Box::new(TransferKeepAliveBuilder::new(
 								client.clone(),
-								// Was `Sr25519Keyring::Alice.to_account_id()` —
-								// accounts are H160 now; reuse one of the
-								// well-known Frontier dev accounts instead.
-								baltathar(),
+								bob(),
 								EXISTENTIAL_DEPOSIT,
 							)),
 						]);
@@ -197,7 +180,6 @@ pub fn run() -> sc_cli::Result<()> {
 		},
 		None => {
 			let runner = cli.create_runner(&cli.run)?;
-			let eth_config = cli.eth.clone();
 			runner.run_node_until_exit(|config| async move {
 				// `.network_backend` is `NetworkBackendType` directly now
 				// (was `Option<NetworkBackendType>`, hence the removed
@@ -206,15 +188,15 @@ pub fn run() -> sc_cli::Result<()> {
 				match config.network.network_backend {
 					sc_network::config::NetworkBackendType::Libp2p => service::new_full::<
 						sc_network::NetworkWorker<
-							solochain_template_runtime::opaque::Block,
-							<solochain_template_runtime::opaque::Block as sp_runtime::traits::Block>::Hash,
+							awarizon_runtime::opaque::Block,
+							<awarizon_runtime::opaque::Block as sp_runtime::traits::Block>::Hash,
 						>,
-					>(config, eth_config)
+					>(config)
 					.await
 					.map_err(sc_cli::Error::Service),
 					sc_network::config::NetworkBackendType::Litep2p => service::new_full::<
 						sc_network::Litep2pNetworkBackend,
-					>(config, eth_config)
+					>(config)
 					.await
 					.map_err(sc_cli::Error::Service),
 				}

@@ -51,6 +51,8 @@ playwright-report/
 chain-data/
 node-data/
 db/
+# ...but not the indexer's database code, which is source, not chain data.
+!indexer/src/db/
 keystore/
 *.db
 *.sqlite

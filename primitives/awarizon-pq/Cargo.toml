@@ -1,0 +1,33 @@
+[package]
+name = "awarizon-pq"
+version = "0.1.0"
+description = "Post-quantum (ML-DSA-65, NIST FIPS 204) account signatures for the Awarizon chain."
+license = "MIT-0"
+authors.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+codec = { workspace = true, features = ["derive"] }
+scale-info = { workspace = true, features = ["derive"] }
+sp-core.workspace = true
+sp-runtime.workspace = true
+sp-runtime-interface.workspace = true
+
+# Native-only: the runtime never links ML-DSA itself. In wasm, verification is
+# a call into the `pq_crypto` host function, which runs this code in the node.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"], optional = true }
+rand = { version = "0.8", optional = true }
+
+[features]
+default = ["std"]
+std = [
+	"codec/std",
+	"dep:ml-dsa",
+	"dep:rand",
+	"scale-info/std",
+	"sp-core/std",
+	"sp-runtime-interface/std",
+	"sp-runtime/std",
+]

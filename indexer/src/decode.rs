@@ -1,20 +1,13 @@
 //! Dynamic decoding helpers on top of subxt's dynamic API.
 //!
 //! Event/extrinsic fields arrive as `scale_value::Composite<u32>` — a real,
-//! typed decode (not a debug-string scrape). Account-shaped fields decode as
-//! a nested unnamed composite of 20 byte primitives now (H160/AccountId20,
-//! since the chain's hard-reset migration off AccountId32 — was 32 bytes,
-//! rendered as SS58, before that), while unrelated `[u8; 32]` hash/id fields
-//! (campaign_id, manifest_hash, record_id) are untouched by that migration
-//! and still decode/render the original 32-byte-hex way.
+//! typed decode (not a debug-string scrape). Accounts are `AccountId32`
+//! (`blake2_256` of the owner's ML-DSA-65 public key) and render as SS58
+//! (ss58Format 42). Other `[u8; 32]` fields (campaign_id, manifest_hash,
+//! record_id) are opaque ids and render as `0x` hex.
 
 use scale_value::{Composite, Primitive, Value, ValueDef};
-
-/// Convert a decoded event/extrinsic's fields into JSON for generic capture
-/// (the `events`/`extrinsics.args` columns store this regardless of pallet).
-pub fn composite_to_json(composite: &Composite<u32>) -> serde_json::Value {
-    serde_json::to_value(composite).unwrap_or(serde_json::Value::Null)
-}
+use subxt::utils::AccountId32;
 
 fn find_named<'a>(composite: &'a Composite<u32>, name: &str) -> Option<&'a Value<u32>> {
     match composite {
@@ -43,25 +36,6 @@ fn as_bytes32(value: &Value<u32>) -> Option<[u8; 32]> {
     }
 }
 
-/// Unwrap a value down to a raw `[u8; 20]` — an H160/AccountId20 account
-/// field. Same shape-handling as `as_bytes32` above, just 20 bytes.
-fn as_bytes20(value: &Value<u32>) -> Option<[u8; 20]> {
-    match &value.value {
-        ValueDef::Composite(Composite::Unnamed(items)) if items.len() == 20 => {
-            let mut bytes = [0u8; 20];
-            for (i, item) in items.iter().enumerate() {
-                bytes[i] = match &item.value {
-                    ValueDef::Primitive(Primitive::U128(n)) => u8::try_from(*n).ok()?,
-                    _ => return None,
-                };
-            }
-            Some(bytes)
-        }
-        ValueDef::Composite(Composite::Unnamed(items)) if items.len() == 1 => as_bytes20(&items[0]),
-        _ => None,
-    }
-}
-
 fn as_u128(value: &Value<u32>) -> Option<u128> {
     match &value.value {
         ValueDef::Primitive(Primitive::U128(n)) => Some(*n),
@@ -70,15 +44,10 @@ fn as_u128(value: &Value<u32>) -> Option<u128> {
     }
 }
 
-/// Look up a named `[u8; 32]` field (hash or id — not an account anymore,
-/// see module doc) on an event/call's fields.
+/// Look up a named `[u8; 32]` field (an account, hash or id) on an
+/// event/call's fields.
 pub fn field_bytes32(composite: &Composite<u32>, name: &str) -> Option<[u8; 32]> {
     find_named(composite, name).and_then(as_bytes32)
-}
-
-/// Look up a named `[u8; 20]` account field.
-pub fn field_bytes20(composite: &Composite<u32>, name: &str) -> Option<[u8; 20]> {
-    find_named(composite, name).and_then(as_bytes20)
 }
 
 /// Look up a named numeric field, truncated/converted as needed.
@@ -98,12 +67,10 @@ pub fn field_u8(composite: &Composite<u32>, name: &str) -> Option<u8> {
     field_u128(composite, name).and_then(|n| u8::try_from(n).ok())
 }
 
-/// Render 20 raw bytes as a `0x`-prefixed hex account address — was SS58
-/// (ss58Format 42) over 32 bytes before the chain's AccountId32 -> H160
-/// hard-reset migration; accounts are H160/AccountId20 now, with no SS58
-/// encoding at all, so this is just hex like any other byte string.
-pub fn account_hex(bytes: [u8; 20]) -> String {
-    format!("0x{}", hex::encode(bytes))
+/// Render a 32-byte account id as an SS58 address (ss58Format 42, see
+/// node/src/chain_spec.rs).
+pub fn ss58(bytes: [u8; 32]) -> String {
+    AccountId32(bytes).to_string()
 }
 
 /// Render 32 raw bytes as a `0x`-prefixed hex string, for opaque ids/hashes
@@ -112,11 +79,9 @@ pub fn hex32(bytes: [u8; 32]) -> String {
     format!("0x{}", hex::encode(bytes))
 }
 
-/// Hex address for a named account-shaped field. Named `field_account_hex`
-/// (was `field_ss58`) — every call site in `routing.rs` just calls this one
-/// function name, so renaming it here is the only change needed there.
-pub fn field_account_hex(composite: &Composite<u32>, name: &str) -> Option<String> {
-    field_bytes20(composite, name).map(account_hex)
+/// SS58 address for a named account-shaped field.
+pub fn field_ss58(composite: &Composite<u32>, name: &str) -> Option<String> {
+    field_bytes32(composite, name).map(ss58)
 }
 
 /// Hex string for a named hash/id-shaped field.

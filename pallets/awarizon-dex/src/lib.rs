@@ -24,9 +24,33 @@ use pallet_awarizon_types::{
     FeeDepositor,
 };
 use sp_runtime::{
-    traits::{AccountIdConversion, IntegerSquareRoot, SaturatedConversion, UniqueSaturatedInto},
-    DispatchError,
+    helpers_128bit::multiply_by_rational_with_rounding,
+    traits::{AccountIdConversion, SaturatedConversion, UniqueSaturatedInto},
+    DispatchError, Rounding,
 };
+
+/// `a * b / c` with a 256-bit intermediate, rounding down. Errors instead of
+/// saturating when `c == 0` or the result doesn't fit in u128.
+pub fn mul_div(a: u128, b: u128, c: u128) -> Option<u128> {
+    if c == 0 {
+        return None;
+    }
+    multiply_by_rational_with_rounding(a, b, c, Rounding::Down)
+}
+
+/// `a * b / c` rounded up.
+pub fn mul_div_up(a: u128, b: u128, c: u128) -> Option<u128> {
+    if c == 0 {
+        return None;
+    }
+    multiply_by_rational_with_rounding(a, b, c, Rounding::Up)
+}
+
+/// `floor(sqrt(a * b))` computed in 256 bits.
+pub fn sqrt_product(a: u128, b: u128) -> u128 {
+    let p = sp_core::U256::from(a) * sp_core::U256::from(b);
+    p.integer_sqrt().low_u128()
+}
 
 pub use pallet::*;
 
@@ -249,7 +273,7 @@ pub mod pallet {
             // LP tokens are identified by asset ID; a friendly name isn't worth either problem.
             T::Assets::create(lp_asset_id, pool_account.clone(), true, 1u128)?;
 
-            let lp_total = amt_a.saturating_mul(amt_b).integer_sqrt();
+            let lp_total = sqrt_product(amt_a, amt_b);
             let minimum_liquidity = T::MinimumLiquidity::get();
             ensure!(lp_total > minimum_liquidity, Error::<T>::BelowMinimumLiquidity);
             let lp_to_provider = lp_total.saturating_sub(minimum_liquidity);
@@ -381,8 +405,10 @@ pub mod pallet {
             ensure!(user_lp >= lp_amount, Error::<T>::InsufficientLPTokens);
             ensure!(pool.lp_total_supply > 0, Error::<T>::EmptyPool);
 
-            let amount_a = lp_amount.saturating_mul(pool.reserve_a) / pool.lp_total_supply;
-            let amount_b = lp_amount.saturating_mul(pool.reserve_b) / pool.lp_total_supply;
+            let amount_a = mul_div(lp_amount, pool.reserve_a, pool.lp_total_supply)
+                .ok_or(Error::<T>::Overflow)?;
+            let amount_b = mul_div(lp_amount, pool.reserve_b, pool.lp_total_supply)
+                .ok_or(Error::<T>::Overflow)?;
 
             // Return in the caller's original asset order.
             let (ret_a, ret_b) = if pool_id.asset_a == asset_a {
@@ -595,8 +621,8 @@ pub mod pallet {
             if pool.reserve_a == 0 || pool.reserve_b == 0 {
                 return (0, 0);
             }
-            let price_a = pool.reserve_b.saturating_mul(TWAP_PRECISION) / pool.reserve_a;
-            let price_b = pool.reserve_a.saturating_mul(TWAP_PRECISION) / pool.reserve_b;
+            let price_a = mul_div(pool.reserve_b, TWAP_PRECISION, pool.reserve_a).unwrap_or(u128::MAX);
+            let price_b = mul_div(pool.reserve_a, TWAP_PRECISION, pool.reserve_b).unwrap_or(u128::MAX);
             (price_a, price_b)
         }
 
@@ -613,10 +639,12 @@ pub mod pallet {
             PriceAccumulators::<T>::mutate(pool_id, |acc| {
                 let elapsed = current_block.saturating_sub(acc.last_block) as u128;
                 if elapsed > 0 {
+                    // Wrapping, as in Uniswap v2: consumers take differences between two
+                    // observations, which stay correct across a wrap; saturation would not.
                     acc.price_a_cumulative =
-                        acc.price_a_cumulative.saturating_add(price_a.saturating_mul(elapsed));
+                        acc.price_a_cumulative.wrapping_add(price_a.wrapping_mul(elapsed));
                     acc.price_b_cumulative =
-                        acc.price_b_cumulative.saturating_add(price_b.saturating_mul(elapsed));
+                        acc.price_b_cumulative.wrapping_add(price_b.wrapping_mul(elapsed));
                     acc.last_block = current_block;
                 }
             });
@@ -701,11 +729,9 @@ pub mod pallet {
             let protocol_burn = amount_in.saturating_mul(FEE_PROTOCOL_BURN_BPS as u128) / 10_000u128;
             let amount_in_net = amount_in.saturating_sub(fee).saturating_sub(protocol_burn);
 
-            let numerator = amount_in_net.saturating_mul(reserve_out);
-            let denominator = reserve_in.saturating_add(amount_in_net);
-            ensure!(denominator > 0, Error::<T>::Overflow);
-
-            let amount_out = numerator / denominator;
+            let denominator = reserve_in.checked_add(amount_in_net).ok_or(Error::<T>::Overflow)?;
+            let amount_out =
+                mul_div(amount_in_net, reserve_out, denominator).ok_or(Error::<T>::Overflow)?;
             ensure!(amount_out > 0, Error::<T>::InsufficientOutputAmount);
             ensure!(amount_out < reserve_out, Error::<T>::InsufficientLiquidity);
 
@@ -723,14 +749,14 @@ pub mod pallet {
             ensure!(amount_out > 0 && amount_out < reserve_out, Error::<T>::InsufficientOutputAmount);
 
             let total_fee_bps = (fee_bps as u128).saturating_add(FEE_PROTOCOL_BURN_BPS as u128);
-            let numerator =
-                reserve_in.saturating_mul(amount_out).saturating_mul(10_000u128);
-            let denominator = reserve_out
-                .saturating_sub(amount_out)
-                .saturating_mul(10_000u128.saturating_sub(total_fee_bps));
-            ensure!(denominator > 0, Error::<T>::Overflow);
-
-            Ok(numerator / denominator + 1)
+            let fee_denominator = 10_000u128.saturating_sub(total_fee_bps);
+            ensure!(fee_denominator > 0, Error::<T>::Overflow);
+            // Net input needed by the curve, then grossed up for fees; both rounded up.
+            let net_in = mul_div_up(reserve_in, amount_out, reserve_out - amount_out)
+                .ok_or(Error::<T>::Overflow)?;
+            let gross_in =
+                mul_div_up(net_in, 10_000u128, fee_denominator).ok_or(Error::<T>::Overflow)?;
+            Ok(gross_in.saturating_add(1))
         }
 
         /// Router: find the best swap path. When `amount_in` is known (exact-in swaps),
@@ -911,12 +937,15 @@ pub mod pallet {
                 return Ok((amount_a_desired, amount_b_desired));
             }
 
-            let b_optimal = amount_a_desired.saturating_mul(reserve_b) / reserve_a;
+            ensure!(reserve_a > 0 && reserve_b > 0, Error::<T>::EmptyPool);
+            let b_optimal =
+                mul_div(amount_a_desired, reserve_b, reserve_a).ok_or(Error::<T>::Overflow)?;
             if b_optimal <= amount_b_desired {
                 ensure!(b_optimal >= amount_b_min, Error::<T>::SlippageExceeded);
                 Ok((amount_a_desired, b_optimal))
             } else {
-                let a_optimal = amount_b_desired.saturating_mul(reserve_a) / reserve_b;
+                let a_optimal =
+                    mul_div(amount_b_desired, reserve_a, reserve_b).ok_or(Error::<T>::Overflow)?;
                 ensure!(a_optimal >= amount_a_min, Error::<T>::SlippageExceeded);
                 Ok((a_optimal, amount_b_desired))
             }
@@ -936,8 +965,10 @@ pub mod pallet {
             } else {
                 (amount_b, amount_a)
             };
-            let lp_a = deposit_a.saturating_mul(pool.lp_total_supply) / pool.reserve_a;
-            let lp_b = deposit_b.saturating_mul(pool.lp_total_supply) / pool.reserve_b;
+            let lp_a = mul_div(deposit_a, pool.lp_total_supply, pool.reserve_a)
+                .ok_or(Error::<T>::Overflow)?;
+            let lp_b = mul_div(deposit_b, pool.lp_total_supply, pool.reserve_b)
+                .ok_or(Error::<T>::Overflow)?;
             Ok(lp_a.min(lp_b))
         }
 

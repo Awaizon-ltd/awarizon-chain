@@ -19,10 +19,6 @@ export interface DeveloperStatus {
 }
 
 export interface WalletIndexParams {
-  /** How old the wallet is, in days. */
-  walletAgeDays: number
-  /** Number of on-chain interactions. */
-  activityCount: number
   /**
    * App categories the user has engaged with. Max 8 entries — the pallet
    * stores this as `BoundedVec<u8, ConstU32<8>>`, so anything past the
@@ -82,8 +78,6 @@ export class DeveloperModule {
     if (!this.pair) throw AwarizonError.notSigned()
     const extrinsic = buildUpdateWalletIndex(
       this.api,
-      params.walletAgeDays,
-      params.activityCount,
       params.categoryHistory.slice(0, 8),
       params.regionCode,
     )

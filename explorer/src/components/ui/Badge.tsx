@@ -15,7 +15,7 @@ const variants: Record<BadgeVariant, string> = {
 export function Badge({ label, variant = 'muted' }: BadgeProps) {
   return (
     <span
-      className={`text-xs px-2 py-0.5 rounded-full border font-mono uppercase tracking-wider ${variants[variant]}`}
+      className={`text-xs px-2 py-0.5 rounded-full border font-sans ${variants[variant]}`}
     >
       {label}
     </span>

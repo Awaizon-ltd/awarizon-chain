@@ -57,3 +57,17 @@ export const REGIONS = [
   { code: 0x09, name: 'Oceania' },
   { code: 0x0A, name: 'Central Asia' },
 ]
+
+// Friendly names for the on-chain categories (values above stay as-is).
+export const CATEGORY_LABELS: Record<string, string> = {
+  DeFi: 'Finance',
+  Gaming: 'Games',
+  Social: 'Social',
+  Productivity: 'Productivity',
+  Infrastructure: 'Tools & services',
+  DigitalAssets: 'Collectibles',
+  DeveloperTools: 'Developer tools',
+  Education: 'Education',
+}
+
+export const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c

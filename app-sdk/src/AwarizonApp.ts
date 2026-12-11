@@ -79,16 +79,47 @@ export class AwarizonApp {
 
   // ── ENGAGEMENT ────────────────────────────
 
+  // Ask the developer's backend to attest this engagement, then wait until
+  // the record shows as Engaged on chain.
+  private async requestAttestation(options: EngagementOptions): Promise<void> {
+    const ctx = this.context!
+    if (!this.config.attestUrl) {
+      throw new Error('No attestUrl configured: rewards need your backend to attest engagement.')
+    }
+    const res = await fetch(this.config.attestUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address: ctx.address,
+        campaignId: ctx.campaignId,
+        recordId: ctx.recordId,
+        sessionSeconds: options.sessionSeconds ?? this.tracker.getSessionSeconds(),
+        interactions: options.interactions ?? this.tracker.getInteractions(),
+      }),
+    })
+    if (!res.ok) {
+      throw new Error(`Attestation refused (${res.status}): ${await res.text().catch(() => '')}`)
+    }
+    const deadline = Date.now() + (this.config.attestTimeoutMs ?? 60_000)
+    while (Date.now() < deadline) {
+      const records = await this.signer!.inbox.list(ctx.address)
+      const record = records.find(r => r.id === ctx.recordId)
+      if (record?.status === 'Engaged') return
+      await new Promise(r => setTimeout(r, 3_000))
+    }
+    throw new Error('Timed out waiting for the engagement attestation to land on chain.')
+  }
+
   // Manually trigger engagement + reward claim. Call this when the
   // user has genuinely engaged — e.g. after reading an article,
   // completing a level, making a swap, finishing a workout.
   //
-  // `options` is accepted for API symmetry with EngagementOptions,
-  // but awarizon.js's inbox.engage() always submits the chain's own
-  // minimum thresholds itself — there's nothing here for the caller
-  // to override on-chain.
+  // Engagement is attested by YOUR backend (config.attestUrl), not by the
+  // user's wallet: the SDK reports the session there, your server signs
+  // attest_engagement, and once that lands the wallet claims the reward,
+  // which is paid from your campaign's reward budget.
   async triggerReward(
-    _options: EngagementOptions = {}
+    options: EngagementOptions = {}
   ): Promise<RewardResult> {
     if (!this.context || !this.signer) {
       return {
@@ -136,7 +167,7 @@ export class AwarizonApp {
         }
       }
 
-      await this.signer.inbox.engage(this.context.recordId)
+      await this.requestAttestation(options)
       const result = await this.signer.inbox.claim(this.context.recordId)
 
       this.rewardClaimed = true
@@ -346,7 +377,7 @@ export class AwarizonApp {
   }
 
   // Update the wallet's on-chain targeting profile: category history,
-  // activity count, region, and wallet age. Called automatically after
+  // and region (age/activity come from chain data). Called automatically after
   // triggerReward() succeeds — failures here must not affect the reward
   // claim result, so errors are swallowed and only logged.
   private async updateWalletProfile(): Promise<void> {
@@ -358,30 +389,13 @@ export class AwarizonApp {
         ? (CATEGORY_CODES[category] ?? 0)
         : null
 
-      // Get current wallet stats from chain.
-      const api = this.signer.getApi()
-      const accountInfo = await (api.query as any).system.account(
-        this.context.address
-      )
-      const nonce = accountInfo.nonce.toNumber()
-
-      // Estimate wallet age from chain block.
-      const currentBlock = await (api.query as any).system.number()
-      const BLOCKS_PER_DAY = 28800 // 3s blocks
-      const walletAgeDays = Math.max(
-        1,
-        Math.floor(currentBlock.toNumber() / BLOCKS_PER_DAY)
-      )
-
-      const activityCount = Math.max(1, nonce + 1)
+      // Wallet age and activity are computed by the chain itself.
       const regionCode = detectRegionCode()
 
       // Only include this app's category if one was configured.
       const categoryHistory = categoryCode !== null ? [categoryCode] : []
 
       await this.signer.developer.updateWalletIndex({
-        walletAgeDays,
-        activityCount,
         categoryHistory,
         regionCode,
       })

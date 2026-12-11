@@ -140,7 +140,7 @@ export default function TokenCreator() {
       await setAssetMetadata(
         signer.getApi(), assetId,
         form.name, form.symbol, FIXED_DECIMALS,
-        { address, pair: signer.getPair(), injectedSigner },
+        { address, pair: signer.getKeypair(), injectedSigner },
       )
 
       // 3. Mint initial supply to self, if requested.
@@ -255,10 +255,10 @@ export default function TokenCreator() {
       <div className="flex flex-col sm:flex-row
         sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black">
+          <h1 className="text-[28px] leading-tight font-semibold">
             Token Creator
           </h1>
-          <p className="text-[#888] text-sm mt-1">
+          <p className="text-dev-muted text-sm mt-1">
             Create and manage tokens on Awarizon
           </p>
           <a
@@ -283,12 +283,12 @@ export default function TokenCreator() {
       {success && (
         <div className="bg-green-500/10 border
           border-green-500/30 rounded-xl p-4
-          text-green-400 text-sm flex items-center
+          text-emerald-600 dark:text-green-400 text-sm flex items-center
           justify-between">
           <span>{success}</span>
           <button
             onClick={() => setSuccess(null)}
-            className="text-green-400 hover:text-green-300"
+            className="text-emerald-600 dark:text-green-400 hover:text-green-300"
           >
             <X className="w-4 h-4" />
           </button>
@@ -298,12 +298,12 @@ export default function TokenCreator() {
       {error && (
         <div className="bg-red-500/10 border
           border-red-500/30 rounded-xl p-4
-          text-red-400 text-sm flex items-center
+          text-red-600 dark:text-red-400 text-sm flex items-center
           justify-between">
           <span>{error}</span>
           <button
             onClick={() => setError(null)}
-            className="text-red-400 hover:text-red-300"
+            className="text-red-600 dark:text-red-400 hover:text-red-300"
           >
             <X className="w-4 h-4" />
           </button>
@@ -314,10 +314,10 @@ export default function TokenCreator() {
         <div className="glass rounded-xl p-5 space-y-4">
           <div className="flex items-center
             justify-between">
-            <h2 className="font-bold">Create Token</h2>
+            <h2 className="font-bold">Create a token</h2>
             <button
               onClick={() => setShowCreate(false)}
-              className="text-[#888] hover:text-white"
+              className="text-dev-muted hover:text-dev-text"
             >
               <X className="w-4 h-4" />
             </button>
@@ -336,7 +336,7 @@ export default function TokenCreator() {
                 <img src={logoPreview} alt="Logo preview"
                   className="w-full h-full object-cover" />
               ) : (
-                <ImagePlus className="w-6 h-6 text-[#555]" />
+                <ImagePlus className="w-6 h-6 text-dev-faint" />
               )}
             </button>
             <input
@@ -347,10 +347,10 @@ export default function TokenCreator() {
               onChange={e => pickLogo(e.target.files?.[0])}
             />
             <div className="flex-1 flex flex-col justify-center">
-              <p className="text-sm text-[#888]">
+              <p className="text-sm text-dev-muted">
                 Token Logo
               </p>
-              <p className="text-xs text-[#555] mt-1">
+              <p className="text-xs text-dev-faint mt-1">
                 Shown in wallets and the public token list
                 (/api/assetlist.json)
               </p>
@@ -358,7 +358,7 @@ export default function TokenCreator() {
           </div>
 
           <div>
-            <label className="text-sm text-[#888]
+            <label className="text-sm text-dev-muted
               block mb-2">
               Minimum Balance
             </label>
@@ -372,7 +372,7 @@ export default function TokenCreator() {
               }
               className="w-full bg-dev-surface2
                 border border-dev-border rounded-xl
-                px-4 py-3 text-sm text-white
+                px-4 py-3 text-sm text-dev-text
                 focus:outline-none
                 focus:border-yellow-400/50"
             />
@@ -380,7 +380,7 @@ export default function TokenCreator() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Name
               </label>
@@ -394,14 +394,14 @@ export default function TokenCreator() {
                 placeholder="My Token"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />
             </div>
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Symbol
               </label>
@@ -416,8 +416,8 @@ export default function TokenCreator() {
                 placeholder="MTK"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />
@@ -425,7 +425,7 @@ export default function TokenCreator() {
           </div>
 
           <div>
-            <label className="text-sm text-[#888]
+            <label className="text-sm text-dev-muted
               block mb-2">
               Initial Supply (optional, minted to you)
             </label>
@@ -440,8 +440,8 @@ export default function TokenCreator() {
               placeholder="e.g. 1000000"
               className="w-full bg-dev-surface2
                 border border-dev-border rounded-xl
-                px-4 py-3 text-sm text-white
-                placeholder-[#444]
+                px-4 py-3 text-sm text-dev-text
+                placeholder-dev-faint
                 focus:outline-none
                 focus:border-yellow-400/50"
             />
@@ -449,7 +449,7 @@ export default function TokenCreator() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Website (optional)
               </label>
@@ -463,14 +463,14 @@ export default function TokenCreator() {
                 placeholder="https://mytoken.com"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />
             </div>
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Description (optional)
               </label>
@@ -484,8 +484,8 @@ export default function TokenCreator() {
                 placeholder="What is this token for?"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />
@@ -513,17 +513,17 @@ export default function TokenCreator() {
       <div className="glass rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b
           border-dev-border">
-          <h2 className="font-bold">My Tokens</h2>
+          <h2 className="font-bold">Your tokens</h2>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-[#888]">
+          <div className="p-8 text-center text-dev-muted">
             Loading tokens...
           </div>
         ) : myTokens.length === 0 ? (
           <div className="p-8 text-center">
-            <Coins className="w-10 h-10 mx-auto mb-3 text-[#444]" />
-            <p className="text-[#888] text-sm mb-4">
+            <Coins className="w-10 h-10 mx-auto mb-3 text-dev-faint" />
+            <p className="text-dev-muted text-sm mb-4">
               No tokens created yet
             </p>
             <Button
@@ -564,7 +564,7 @@ export default function TokenCreator() {
                       <p className="font-bold text-sm truncate">
                         {token.name || `Asset #${token.id}`}
                       </p>
-                      <p className="text-[#888] text-xs truncate">
+                      <p className="text-dev-muted text-xs truncate">
                         ID: {token.id} ·
                         Symbol: {token.symbol || '—'} ·
                         Decimals: {token.decimals}
@@ -576,7 +576,7 @@ export default function TokenCreator() {
                       text-yellow-400">
                       {token.supply}
                     </p>
-                    <p className="text-xs text-[#555]">
+                    <p className="text-xs text-dev-faint">
                       Total Supply
                     </p>
                   </div>
@@ -587,13 +587,13 @@ export default function TokenCreator() {
                     onClick={() => copyAssetId(token.id)}
                     className="flex items-center gap-1.5 text-xs
                       font-semibold px-3 py-1.5 rounded-lg
-                      border border-dev-border text-[#888]
-                      hover:text-white hover:border-yellow-400/30
+                      border border-dev-border text-dev-muted
+                      hover:text-dev-text hover:border-yellow-400/30
                       transition-all"
                   >
                     {copiedId === token.id ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-green-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-green-400" />
                         Copied
                       </>
                     ) : (
@@ -609,8 +609,8 @@ export default function TokenCreator() {
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 text-xs
                       font-semibold px-3 py-1.5 rounded-lg
-                      border border-dev-border text-[#888]
-                      hover:text-white hover:border-yellow-400/30
+                      border border-dev-border text-dev-muted
+                      hover:text-dev-text hover:border-yellow-400/30
                       transition-all"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -630,7 +630,7 @@ export default function TokenCreator() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="relative">
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Token
               </label>
@@ -639,7 +639,7 @@ export default function TokenCreator() {
                 onClick={() => setShowTokenPicker(v => !v)}
                 className="w-full flex items-center gap-2
                   bg-dev-surface2 border border-dev-border
-                  rounded-xl px-4 py-3 text-sm text-white
+                  rounded-xl px-4 py-3 text-sm text-dev-text
                   hover:border-yellow-400/30"
               >
                 {selectedMintToken ? (
@@ -661,15 +661,15 @@ export default function TokenCreator() {
                     <span className="truncate">
                       {selectedMintToken.name || `#${selectedMintToken.id}`}
                       {' '}
-                      <span className="text-[#888]">
+                      <span className="text-dev-muted">
                         ({selectedMintToken.symbol})
                       </span>
                     </span>
                   </>
                 ) : (
-                  <span className="text-[#555]">Select token</span>
+                  <span className="text-dev-faint">Select token</span>
                 )}
-                <ChevronDown className="w-3.5 h-3.5 text-[#888]
+                <ChevronDown className="w-3.5 h-3.5 text-dev-muted
                   ml-auto flex-shrink-0" />
               </button>
 
@@ -705,7 +705,7 @@ export default function TokenCreator() {
                       <span className="truncate">
                         {t.name || `Asset #${t.id}`}
                         {' '}
-                        <span className="text-[#888]">({t.symbol})</span>
+                        <span className="text-dev-muted">({t.symbol})</span>
                       </span>
                     </button>
                   ))}
@@ -713,7 +713,7 @@ export default function TokenCreator() {
               )}
             </div>
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 Amount
               </label>
@@ -728,14 +728,14 @@ export default function TokenCreator() {
                 placeholder="e.g. 1000"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />
             </div>
             <div>
-              <label className="text-sm text-[#888]
+              <label className="text-sm text-dev-muted
                 block mb-2">
                 To Address (optional)
               </label>
@@ -746,11 +746,11 @@ export default function TokenCreator() {
                     ...p, to: e.target.value
                   }))
                 }
-                placeholder="5Grw... (default: you)"
+                placeholder="Their account address (leave empty for you)"
                 className="w-full bg-dev-surface2
                   border border-dev-border rounded-xl
-                  px-4 py-3 text-sm font-mono text-white
-                  placeholder-[#444]
+                  px-4 py-3 text-sm font-mono text-dev-text
+                  placeholder-dev-faint
                   focus:outline-none
                   focus:border-yellow-400/50"
               />

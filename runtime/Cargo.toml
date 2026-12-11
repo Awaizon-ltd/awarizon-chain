@@ -1,6 +1,6 @@
 [package]
-name = "solochain-template-runtime"
-description = "A solochain runtime template built with Substrate, part of Polkadot Sdk."
+name = "awarizon-runtime"
+description = "The Awarizon runtime."
 version = "0.1.0"
 license = "Unlicense"
 authors.workspace = true
@@ -25,14 +25,12 @@ frame-try-runtime = { optional = true, workspace = true }
 pallet-aura.workspace = true
 pallet-balances.workspace = true
 pallet-grandpa.workspace = true
+pallet-session.workspace = true
 pallet-sudo.workspace = true
-pallet-template.workspace = true
 pallet-awarizon-types.workspace = true
 pallet-awarizon-types.default-features = false
 pallet-awarizon-state.workspace = true
 pallet-awarizon-state.default-features = false
-pallet-awarizon-targeting.workspace = true
-pallet-awarizon-targeting.default-features = false
 pallet-awarizon-consensus.workspace = true
 pallet-awarizon-consensus.default-features = false
 pallet-awarizon-identity.workspace = true
@@ -75,22 +73,11 @@ pallet-contracts.default-features = false
 pallet-vesting.workspace = true
 hex-literal = { version = "0.4.1", default-features = false }
 
-# Frontier — EVM compatibility. Git-only (not published to crates.io since
-# 2021), same branch/versions as sysfi-runtime/Cargo.toml.
-ethereum = { version = "0.18.2", default-features = false }
-fp-account = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false, features = ["serde"] }
-fp-evm = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false, features = ["serde"] }
-fp-rpc = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-fp-self-contained = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false, features = ["serde"] }
-pallet-base-fee = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-ethereum = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-evm = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-evm-chain-id = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-evm-precompile-modexp = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-evm-precompile-sha3fips = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
-pallet-evm-precompile-simple = { git = "https://github.com/polkadot-evm/frontier", branch = "stable2503", default-features = false }
+# Post-quantum (ML-DSA-65) account signatures.
+awarizon-pq.workspace = true
 
 [dev-dependencies]
+awarizon-pq = { workspace = true, default-features = true }
 sp-io = { workspace = true, default-features = true }
 sp-core = { workspace = true, default-features = true }
 
@@ -100,6 +87,7 @@ substrate-wasm-builder = { optional = true, workspace = true, default-features =
 [features]
 default = ["std"]
 std = [
+	"awarizon-pq/std",
 	"codec/std",
 	"frame-benchmarking?/std",
 	"frame-executive/std",
@@ -116,11 +104,10 @@ std = [
 	"pallet-aura/std",
 	"pallet-balances/std",
 	"pallet-grandpa/std",
+	"pallet-session/std",
 	"pallet-sudo/std",
-	"pallet-template/std",
 	"pallet-awarizon-types/std",
 	"pallet-awarizon-state/std",
-	"pallet-awarizon-targeting/std",
 	"pallet-awarizon-consensus/std",
 	"pallet-awarizon-identity/std",
 	"pallet-awarizon-links/std",
@@ -128,18 +115,6 @@ std = [
 	"pallet-timestamp/std",
 	"pallet-transaction-payment-rpc-runtime-api/std",
 	"pallet-transaction-payment/std",
-	"ethereum/std",
-	"fp-account/std",
-	"fp-evm/std",
-	"fp-rpc/std",
-	"fp-self-contained/std",
-	"pallet-base-fee/std",
-	"pallet-ethereum/std",
-	"pallet-evm/std",
-	"pallet-evm-chain-id/std",
-	"pallet-evm-precompile-modexp/std",
-	"pallet-evm-precompile-sha3fips/std",
-	"pallet-evm-precompile-simple/std",
 	"scale-info/std",
 	"serde_json/std",
 	"sp-api/std",
@@ -168,7 +143,6 @@ runtime-benchmarks = [
 	"pallet-vesting/runtime-benchmarks",
 	"pallet-grandpa/runtime-benchmarks",
 	"pallet-sudo/runtime-benchmarks",
-	"pallet-template/runtime-benchmarks",
 	"pallet-timestamp/runtime-benchmarks",
 	"pallet-transaction-payment/runtime-benchmarks",
 	"sp-runtime/runtime-benchmarks",
@@ -183,8 +157,8 @@ try-runtime = [
 	"pallet-balances/try-runtime",
 	"pallet-vesting/try-runtime",
 	"pallet-grandpa/try-runtime",
+	"pallet-session/try-runtime",
 	"pallet-sudo/try-runtime",
-	"pallet-template/try-runtime",
 	"pallet-timestamp/try-runtime",
 	"pallet-transaction-payment/try-runtime",
 	"sp-runtime/try-runtime",

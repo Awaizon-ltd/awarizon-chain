@@ -118,11 +118,30 @@ export {
 // Extrinsics
 export * from './extrinsics'
 
-// Wallet helpers — EvmSigner/signerFrom*/alithSigner (was Keyring/
-// keypairFrom*/aliceKeypair/bobKeypair, sr25519) since accounts are
-// H160/ECDSA now.
-export { signerFromPrivateKey, signerFromMnemonic, alithSigner, signAndSend } from './wallet'
-export type { EvmSigner } from './wallet'
+// Post-quantum (ML-DSA-65) keys and signing
+export {
+  PqKeypair,
+  createPqSigner,
+  estimatePqFee,
+  encodePqSignature,
+  decodePqSignature,
+  verifyPqSignature,
+  verifyPqMessage,
+  extrinsicSigningBytes,
+  isPqKeypair,
+  isAwarizonAddress,
+  pqAccountId,
+  pqAddress,
+  PQ_PUBLIC_KEY_LEN,
+  PQ_SIGNATURE_LEN,
+  PQ_ENCODED_SIGNATURE_LEN,
+  PQ_SEED_LEN,
+  PQ_SIGNING_CONTEXT,
+  SS58_PREFIX,
+} from './pq'
+
+// Wallet helpers
+export { keypairFromSeed, keypairFromMnemonic, aliceKeypair, bobKeypair, signAndSend } from './wallet'
 
 // Errors
 export {

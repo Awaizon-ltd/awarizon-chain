@@ -164,7 +164,7 @@ export function TransactionDetail() {
           : exts.findIndex((e: any) => e.hash?.toHex?.() === hashParam)
 
         if (extIdx < 0) throw new Error(`Transaction ${hashParam ?? `#${urlIdx}`} not found in block #${blockNum}`)
-        if (extIdx >= exts.length) throw new Error(`Extrinsic #${extIdx} not found in block #${blockNum}`)
+        if (extIdx >= exts.length) throw new Error(`Transaction #${extIdx + 1} was not found in block #${blockNum}`)
 
         const ext = exts[extIdx]
         // ext.method.args is a plain array of Codec instances with no
@@ -232,12 +232,12 @@ export function TransactionDetail() {
   /* ── loading ── */
   if (loading) return (
     <div className="flex flex-col gap-6">
-      <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
+      <Link to="/" className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
         <ArrowLeft size={14} /> Overview
       </Link>
       <div className="py-32 text-center">
         <TbArrowsExchange size={40} className="text-awz-gold/30 mx-auto mb-4 animate-pulse" />
-        <p className="text-awz-muted text-sm font-mono animate-pulse">Loading transaction…</p>
+        <p className="text-awz-muted text-sm font-sans animate-pulse">Loading transaction…</p>
       </div>
     </div>
   )
@@ -245,12 +245,12 @@ export function TransactionDetail() {
   /* ── error ── */
   if (error || !data) return (
     <div className="flex flex-col gap-6">
-      <Link to={`/block/${blockNumber}`} className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-mono hover:text-awz-gold transition-colors w-fit">
+      <Link to={`/block/${blockNumber}`} className="inline-flex items-center gap-1.5 text-awz-muted text-xs font-sans hover:text-awz-gold transition-colors w-fit">
         <ArrowLeft size={14} /> Block #{blockNumber}
       </Link>
       <Panel className="p-16 text-center">
         <TbArrowsExchange size={44} className="text-awz-muted/20 mx-auto mb-4" />
-        <p className="text-awz-muted font-mono text-sm">{error ?? 'Transaction not found'}</p>
+        <p className="text-awz-muted font-sans text-sm">{error ?? 'Transaction not found'}</p>
       </Panel>
     </div>
   )
@@ -266,7 +266,7 @@ export function TransactionDetail() {
     <div className="flex flex-col gap-5">
 
       {/* breadcrumb */}
-      <div className="flex items-center gap-1.5 flex-wrap text-xs font-mono text-awz-muted">
+      <div className="flex items-center gap-1.5 flex-wrap text-xs font-sans text-awz-muted">
         <Link to="/" className="hover:text-awz-gold transition-colors flex items-center gap-1">
           <ArrowLeft size={12} /> Overview
         </Link>
@@ -291,18 +291,18 @@ export function TransactionDetail() {
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="font-mono font-bold text-xl text-awz-text">
+              <h1 className="font-sans font-bold text-xl text-awz-text">
                 <span className="text-awz-muted">{data.section}</span>
                 <span className="text-awz-border mx-0.5">.</span>
                 <span className="text-awz-gold">{data.method}</span>
               </h1>
               <TxTypeBadge type={txType} />
               {data.success === false ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-awz-red bg-awz-red/10 border border-awz-red/20 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1 text-xs font-sans text-awz-red bg-awz-red/10 border border-awz-red/20 px-2 py-0.5 rounded-full">
                   <CircleX size={10} /> Failed
                 </span>
               ) : data.success === true ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-green-400/80 bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1 text-xs font-sans text-green-400/80 bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded-full">
                   <CircleCheck size={10} /> Success
                 </span>
               ) : null}
@@ -313,13 +313,13 @@ export function TransactionDetail() {
         <div className="flex items-center gap-2">
           {prevIdx !== null && (
             <Link to={`/tx/${data.blockNumber}/${prevIdx}`}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold transition-colors">
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold transition-colors">
               <ChevronLeft size={13} /> Prev
             </Link>
           )}
           {nextIdx !== null && (
             <Link to={`/tx/${data.blockNumber}/${nextIdx}`}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold transition-colors">
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold transition-colors">
               Next <ChevronRight size={13} />
             </Link>
           )}
@@ -329,7 +329,7 @@ export function TransactionDetail() {
       {/* 4 stat cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatMini label="Block" value={`#${data.blockNumber.toLocaleString()}`} sub="Click to view block" link={`/block/${data.blockNumber}`} />
-        <StatMini label="Position" value={`${data.index + 1} of ${data.totalInBlock}`} sub="Extrinsic index in block" />
+        <StatMini label="Position" value={`${data.index + 1} of ${data.totalInBlock}`} sub="Order within the block" />
         <StatMini label="Status" value={
           data.success === false
             ? <span className="flex items-center gap-1.5 text-awz-red"><CircleX size={16} />Failed</span>
@@ -351,12 +351,12 @@ export function TransactionDetail() {
           <div className="px-5 py-5 flex flex-col sm:flex-row items-center gap-4">
             {/* From */}
             <div className="flex-1 min-w-0 bg-awz-bg rounded-xl border border-awz-border p-4">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/70 mb-2">From</div>
+              <div className="text-xs font-sans text-awz-muted/70 mb-2">From</div>
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-awz-gold/20 border border-awz-gold/30 flex items-center justify-center flex-shrink-0">
                   <User size={13} className="text-awz-gold" />
                 </div>
-                <span className="font-mono text-xs text-awz-text break-all">{transfer.from}</span>
+                <span className="font-sans text-xs text-awz-text break-all">{transfer.from}</span>
                 <CopyBtn text={transfer.from} />
               </div>
             </div>
@@ -364,19 +364,19 @@ export function TransactionDetail() {
             {/* Arrow + amount */}
             <div className="flex flex-col items-center gap-1.5 flex-shrink-0">
               <div className="flex items-center gap-2 bg-awz-gold/10 border border-awz-gold/20 rounded-full px-4 py-1.5">
-                <span className="font-mono font-bold text-awz-gold text-sm">{formatRizAmount(transfer.amount)} RIZ</span>
+                <span className="font-sans font-bold text-awz-gold text-sm">{formatRizAmount(transfer.amount)} RIZ</span>
               </div>
               <ArrowRight size={20} className="text-awz-gold" />
             </div>
 
             {/* To */}
             <div className="flex-1 min-w-0 bg-awz-bg rounded-xl border border-awz-border p-4">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/70 mb-2">To</div>
+              <div className="text-xs font-sans text-awz-muted/70 mb-2">To</div>
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-awz-gold/20 border border-awz-gold/30 flex items-center justify-center flex-shrink-0">
                   <User size={13} className="text-awz-gold" />
                 </div>
-                <span className="font-mono text-xs text-awz-text break-all">{transfer.to}</span>
+                <span className="font-sans text-xs text-awz-text break-all">{transfer.to}</span>
                 <CopyBtn text={transfer.to} />
               </div>
             </div>
@@ -390,15 +390,15 @@ export function TransactionDetail() {
         {/* LEFT — identifiers (2/3) */}
         <div className="lg:col-span-2 flex flex-col gap-5">
           <Panel>
-            <PanelHeader icon={<Hash size={15} />} title="Transaction Identifiers" />
-            <DataRow label="Transaction Hash" hint="Unique hash of this extrinsic">
+            <PanelHeader icon={<Hash size={15} />} title="Transaction Info" />
+            <DataRow label="Transaction ID" hint="A unique code that identifies this transaction. Share it to point someone to it.">
               <div className="flex items-start gap-2.5">
                 <span className="text-awz-gold break-all">{data.hash}</span>
                 <CopyBtn text={data.hash} />
               </div>
             </DataRow>
             <div className="border-t border-awz-border/50" />
-            <DataRow label="Block Hash" hint="Hash of the block this transaction was included in">
+            <DataRow label="Block ID" hint="The unique code of the block this transaction was recorded in">
               <div className="flex items-start gap-2.5">
                 <Link to={`/block/${data.blockNumber}`} className="text-awz-muted hover:text-awz-gold transition-colors break-all">
                   {data.blockHash}
@@ -413,7 +413,7 @@ export function TransactionDetail() {
                   #{data.blockNumber.toLocaleString()}
                 </Link>
               </DataRow>
-              <DataRow label="Extrinsic Index" hint="Position of this transaction within the block">
+              <DataRow label="Position in Block" hint="Where this transaction sits among the others in its block">
                 {data.index}
               </DataRow>
             </DataGrid>
@@ -447,16 +447,16 @@ export function TransactionDetail() {
         {/* RIGHT — call summary (1/3) */}
         <div className="flex flex-col gap-5">
           <Panel>
-            <PanelHeader icon={<Zap size={15} />} title="Call Summary" />
-            <DataRow label="Category" hint="A plain-English summary of what this call does">
+            <PanelHeader icon={<Zap size={15} />} title="What Happened" />
+            <DataRow label="Type" hint="A plain-English summary of what this transaction does">
               <TxTypeBadge type={txType} />
             </DataRow>
             <div className="border-t border-awz-border/50" />
-            <DataRow label="Module" hint="The on-chain module this call belongs to, as named in the chain's raw metadata">
+            <DataRow label="Network Feature" hint="The part of the network that handled this transaction">
               {data.section}
             </DataRow>
             <div className="border-t border-awz-border/50" />
-            <DataRow label="Action" hint="The specific function called within that module">
+            <DataRow label="Action" hint="What was asked of that feature">
               <span className="text-awz-gold">{data.method}</span>
             </DataRow>
             <div className="border-t border-awz-border/50" />
@@ -478,7 +478,7 @@ export function TransactionDetail() {
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-awz-muted">
-                  <TbBolt size={13} /> Dispatch outcome unavailable
+                  <TbBolt size={13} /> Result not available yet
                 </span>
               )}
             </DataRow>
@@ -492,7 +492,7 @@ export function TransactionDetail() {
               </Link>
             </DataRow>
             <div className="border-t border-awz-border/50" />
-            <DataRow label="Transactions in Block" hint="Total number of extrinsics including system ones">
+            <DataRow label="Transactions in Block" hint="Includes automatic entries the network adds to every block">
               {data.totalInBlock}
             </DataRow>
           </Panel>
@@ -501,15 +501,15 @@ export function TransactionDetail() {
 
       {/* parameters card */}
       <Panel>
-        <PanelHeader icon={<Box size={15} />} title="Call Parameters" badge={
-          <span className="text-[10px] font-mono text-awz-muted/50 bg-awz-bg px-2 py-0.5 rounded-full border border-awz-border/50">
-            Raw decoded args
+        <PanelHeader icon={<Box size={15} />} title="Technical Details" badge={
+          <span className="text-xs font-sans text-awz-muted/50 bg-awz-bg px-2 py-0.5 rounded-full border border-awz-border/50">
+            For developers
           </span>
         } />
         {!data.args || data.args === null || (Array.isArray(data.args) && data.args.length === 0) ? (
           <div className="px-5 py-8 text-center">
             <CircleX size={28} className="text-awz-muted/20 mx-auto mb-2" />
-            <p className="text-awz-muted text-sm font-mono">No parameters for this call</p>
+            <p className="text-awz-muted text-sm font-sans">No extra details for this transaction</p>
           </div>
         ) : (
           <div className="px-5 py-4 overflow-x-auto">

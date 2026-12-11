@@ -3,6 +3,7 @@ export type ErrorCode =
   | 'NOT_SIGNED'
   | 'WRONG_PASSWORD'
   | 'INVALID_MNEMONIC'
+  | 'INVALID_KEYSTORE'
   | 'INVALID_AMOUNT'
   | 'INVALID_ADDRESS'
   | 'NAME_NOT_FOUND'

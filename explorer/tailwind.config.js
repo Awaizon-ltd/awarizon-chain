@@ -11,11 +11,14 @@ export default {
         'awz-border': 'rgb(var(--awz-border-rgb) / <alpha-value>)',
         'awz-text': 'rgb(var(--awz-text-rgb) / <alpha-value>)',
         'awz-muted': 'rgb(var(--awz-muted-rgb) / <alpha-value>)',
-        // Gold accent — awz-green kept as alias so existing components need no changes
+        // Accent (yellow-green). awz-gold/awz-green are legacy names kept so existing components need no changes
         'awz-green': 'rgb(var(--awz-gold-rgb) / <alpha-value>)',
         'awz-green-dim': 'rgb(var(--awz-gold-dim-rgb) / <alpha-value>)',
         'awz-gold': 'rgb(var(--awz-gold-rgb) / <alpha-value>)',
         'awz-gold-dim': 'rgb(var(--awz-gold-dim-rgb) / <alpha-value>)',
+        'awz-raised': 'rgb(var(--awz-raised-rgb) / <alpha-value>)',
+        'awz-lime': 'rgb(var(--awz-lime-rgb) / <alpha-value>)',
+        'awz-ink': 'rgb(var(--awz-ink-rgb) / <alpha-value>)',
         'awz-red': 'rgb(var(--awz-red-rgb) / <alpha-value>)',
         'awz-yellow': 'rgb(var(--awz-yellow-rgb) / <alpha-value>)',
       },

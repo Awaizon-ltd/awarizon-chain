@@ -318,3 +318,93 @@ fn set_verified_non_sudo_fails() {
         );
     });
 }
+
+// ---- deposits and validation ------------------------------------------------
+
+mod deposits {
+    use crate::mock::*;
+    use crate::{Error, IdentityRecords, NameDeposits, RizNameRegistry};
+    use frame_support::{assert_noop, assert_ok};
+
+    fn register(who: u64, name: Option<&str>) {
+        assert_ok!(AwarizonIdentity::register_identity(
+            RuntimeOrigin::signed(who),
+            name.map(|n| n.as_bytes().to_vec()),
+            None,
+            None,
+            None,
+            None,
+        ));
+    }
+
+    #[test]
+    fn short_names_cost_more_and_deposits_are_reserved() {
+        new_test_ext().execute_with(|| {
+            register(1, Some("abc")); // 3 chars: 1_000 << 5
+            assert_eq!(NameDeposits::<Test>::get(1), 32_000);
+            assert_eq!(Balances::reserved_balance(1), 100 + 32_000);
+            register(2, Some("longname")); // 8 chars: base
+            assert_eq!(Balances::reserved_balance(2), 100 + 1_000);
+            register(3, None);
+            assert_eq!(Balances::reserved_balance(3), 100);
+        });
+    }
+
+    #[test]
+    fn over_long_fields_are_rejected_not_blanked() {
+        new_test_ext().execute_with(|| {
+            assert_noop!(
+                AwarizonIdentity::register_identity(
+                    RuntimeOrigin::signed(1),
+                    None,
+                    Some(vec![b'x'; 65]),
+                    None,
+                    None,
+                    None,
+                ),
+                Error::<Test>::FieldTooLong
+            );
+            register(1, None);
+            assert_noop!(
+                AwarizonIdentity::update_identity(
+                    RuntimeOrigin::signed(1),
+                    None,
+                    Some(vec![b'x'; 257]),
+                    None,
+                    None,
+                ),
+                Error::<Test>::FieldTooLong
+            );
+        });
+    }
+
+    #[test]
+    fn name_transfer_needs_target_identity_and_moves_deposit() {
+        new_test_ext().execute_with(|| {
+            register(1, Some("alice"));
+            assert_noop!(
+                AwarizonIdentity::transfer_name(RuntimeOrigin::signed(1), 2),
+                Error::<Test>::TransferTargetHasNoIdentity
+            );
+            register(2, None);
+            let deposit = NameDeposits::<Test>::get(1);
+            assert_ok!(AwarizonIdentity::transfer_name(RuntimeOrigin::signed(1), 2));
+            assert_eq!(Balances::reserved_balance(1), 100);
+            assert_eq!(Balances::reserved_balance(2), 100 + deposit);
+            assert_eq!(NameDeposits::<Test>::get(2), deposit);
+        });
+    }
+
+    #[test]
+    fn release_name_and_clear_identity_refund_deposits() {
+        new_test_ext().execute_with(|| {
+            register(1, Some("alice"));
+            assert_ok!(AwarizonIdentity::release_name(RuntimeOrigin::signed(1)));
+            assert_eq!(Balances::reserved_balance(1), 100);
+            assert!(RizNameRegistry::<Test>::iter().next().is_none());
+            assert_ok!(AwarizonIdentity::clear_identity(RuntimeOrigin::signed(1)));
+            assert_eq!(Balances::reserved_balance(1), 0);
+            assert!(IdentityRecords::<Test>::get(1).is_none());
+        });
+    }
+}

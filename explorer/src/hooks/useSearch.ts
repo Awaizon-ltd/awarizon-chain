@@ -20,9 +20,9 @@ export async function resolveSearch(query: string): Promise<SearchResult | null>
 
   if (/^0x[0-9a-fA-F]{64}$/.test(q)) return { type: 'hash', value: q }
 
-  // H160 address (was SS58, ss58Format 42, starting with '5') — accounts
-  // are AccountId20/0x-hex now.
-  if (/^0x[0-9a-fA-F]{40}$/.test(q)) return { type: 'address', value: q }
+  // SS58 address (ss58Format 42). Accounts are AccountId32 =
+  // blake2_256(ML-DSA-65 public key).
+  if (/^[1-9A-HJ-NP-Za-km-z]{46,48}$/.test(q)) return { type: 'address', value: q }
 
   // Otherwise, try it as a .riz name
   if (!q.includes(' ')) {

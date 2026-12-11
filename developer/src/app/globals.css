@@ -5,38 +5,87 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Theme ──────────────────────────────────────────────────────
+   Awarizon brand: black + yellow-green. Light is the default (calm,
+   Play Console–style); dark is opt-in. --dev-accent is the accent for
+   text/icons (darker olive in light so it reads on white); --dev-lime
+   is the bright fill for primary buttons, always with --dev-ink text. */
+:root {
+  --dev-bg: 246 247 243;
+  --dev-surface: 255 255 255;
+  --dev-surface2: 242 244 237;
+  --dev-border: 225 228 218;
+  --dev-text: 20 22 15;
+  --dev-muted: 95 100 88;
+  --dev-faint: 140 145 132;
+  --dev-accent: 86 122 0;
+  --dev-accent-strong: 64 92 0;
+  --dev-lime: 197 248 42;
+  --dev-ink: 10 12 4;
+  color-scheme: light;
+}
+
+.dark {
+  --dev-bg: 7 7 6;
+  --dev-surface: 18 19 16;
+  --dev-surface2: 27 29 24;
+  --dev-border: 40 43 36;
+  --dev-text: 240 242 234;
+  --dev-muted: 150 155 142;
+  --dev-faint: 105 110 98;
+  --dev-accent: 197 248 42;
+  --dev-accent-strong: 170 220 25;
+  --dev-lime: 197 248 42;
+  --dev-ink: 10 12 4;
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
   font-family: 'Inter', sans-serif;
-  background-color: #0A0A0A;
-  color: #FFFFFF;
+  background-color: rgb(var(--dev-bg));
+  color: rgb(var(--dev-text));
   min-height: 100vh;
 }
 
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track {
-  background: #111111;
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #2A2A2A;
-  border-radius: 3px;
+  background: rgb(var(--dev-border));
+  border-radius: 4px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #FFCC00;
-}
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--dev-faint)); }
 
+/* Card surface used across the console (name kept from the old
+   glass look so every view picks up the new style). */
 .glass {
-  background: rgba(17, 17, 17, 0.8);
-  backdrop-filter: blur(12px);
-  border: 1px solid #1F1F1F;
-  border-bottom-width: 3px;
+  background: rgb(var(--dev-surface));
+  border: 1px solid rgb(var(--dev-border));
   border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }
 
 .glow-yellow {
-  box-shadow: 0 0 20px rgba(255, 204, 0, 0.25);
+  box-shadow: 0 0 0 1px rgb(var(--dev-accent) / 0.25);
+}
+
+.field {
+  width: 100%;
+  background: rgb(var(--dev-surface));
+  border: 1px solid rgb(var(--dev-border));
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.875rem;
+  color: rgb(var(--dev-text));
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.field::placeholder { color: rgb(var(--dev-faint)); }
+.field:focus {
+  border-color: rgb(var(--dev-accent));
+  box-shadow: 0 0 0 3px rgb(var(--dev-lime) / 0.25);
 }
 
 input[type=number]::-webkit-inner-spin-button,

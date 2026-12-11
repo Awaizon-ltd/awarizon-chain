@@ -593,11 +593,6 @@ export function classifyExtrinsic(section: string, method: string): string {
     case 'vesting':     return 'Vesting'
     case 'sudo':        return 'Admin'
     case 'utility':     return 'Batch'
-    case 'evm':
-      if (m === 'call')              return 'Contract Call'
-      if (m.startsWith('create'))    return 'Contract Deployment'
-      return 'Contract Call'
-    case 'ethereum':    return 'Contract Call'
     case 'awarizonIdentity':
       if (m.includes('register'))   return 'Identity Registration'
       if (m.includes('reputation')) return 'Reputation Update'

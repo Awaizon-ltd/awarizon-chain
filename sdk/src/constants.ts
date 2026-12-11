@@ -3,10 +3,7 @@
 // ----------------------------------------------------------------
 // Token denomination
 // ----------------------------------------------------------------
-// 18 decimals (was 12) — the chain's AccountId32 -> H160 hard-reset
-// migration also moved native-currency decimals to 18, since MetaMask
-// hardcodes 18 decimals for any EVM chain's native currency display.
-// See runtime/src/lib.rs's UNIT constant.
+// 18 decimals. See runtime/src/lib.rs's UNIT constant.
 export const PLANCK = 1n
 export const RIZ = 1_000_000_000_000_000_000n  // 10^18 planck
 export const MICRO_RIZ = 1_000_000_000_000n    // 10^12 planck

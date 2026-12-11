@@ -246,7 +246,7 @@ fn total_staked_can_be_updated() {
 
 const DEV: AccountId = 1u64;
 const USER: AccountId = 2u64;
-const STAKE: u128 = 1_000_000_000_000u128; // 1 RIZ = mock threshold
+const STAKE: u128 = pallet_awarizon_types::RIZ; // 1 RIZ = mock threshold
 
 fn setup_verified_developer(dev: AccountId) {
     assert_ok!(AwarizonState::register_developer(RuntimeOrigin::signed(dev)));
@@ -415,16 +415,10 @@ fn deliver_to_inbox_works() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
+        let record_id = deliver(USER, campaign_id);
         let record = InboxRecords::<Test>::get(USER, record_id).expect("record must exist");
         assert_eq!(record.status, InboxRecordStatus::Delivered);
         assert_eq!(WalletInboxCount::<Test>::get(USER), 1u32);
@@ -445,12 +439,7 @@ fn deliver_to_inbox_fails_if_campaign_terminated() {
             campaign_id,
         ));
         assert_noop!(
-            AwarizonState::deliver_to_inbox(
-                RuntimeOrigin::signed(DEV),
-                USER,
-                campaign_id,
-                [30u8; 32],
-            ),
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), USER, campaign_id),
             Error::<Test>::CampaignNotActive
         );
     });
@@ -498,22 +487,16 @@ fn dismiss_inbox_record_works() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
+        let record_id = deliver(USER, campaign_id);
         assert_ok!(AwarizonState::dismiss_inbox_record(
             RuntimeOrigin::signed(USER),
             record_id,
         ));
-        let record = InboxRecords::<Test>::get(USER, record_id).expect("record must exist");
-        assert_eq!(record.status, InboxRecordStatus::Dismissed);
+        // Dismissed records leave state immediately; the count drops exactly once.
+        assert!(InboxRecords::<Test>::get(USER, record_id).is_none());
         assert_eq!(WalletInboxCount::<Test>::get(USER), 0u32);
     });
 }
@@ -523,52 +506,30 @@ fn dismiss_inbox_record_fails_if_already_engaged() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
-        assert_ok!(AwarizonState::submit_engagement(
-            RuntimeOrigin::signed(USER),
-            record_id,
-            pallet_awarizon_types::MIN_SESSION_SECONDS,
-            pallet_awarizon_types::MIN_INTERACTIONS,
-        ));
+        let record_id = deliver(USER, campaign_id);
+        attest(USER, record_id);
         assert_noop!(
             AwarizonState::dismiss_inbox_record(RuntimeOrigin::signed(USER), record_id),
-            Error::<Test>::InboxAlreadyDelivered
+            Error::<Test>::InvalidRecordStatus
         );
     });
 }
 
-// ---- submit_engagement --------------------------------------------------
+// ---- attest_engagement --------------------------------------------------
 
 #[test]
 fn submit_engagement_works() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
-        assert_ok!(AwarizonState::submit_engagement(
-            RuntimeOrigin::signed(USER),
-            record_id,
-            pallet_awarizon_types::MIN_SESSION_SECONDS,
-            pallet_awarizon_types::MIN_INTERACTIONS,
-        ));
+        let record_id = deliver(USER, campaign_id);
+        attest(USER, record_id);
         let record = InboxRecords::<Test>::get(USER, record_id).expect("record must exist");
         assert_eq!(record.status, InboxRecordStatus::Engaged);
         assert!(record.engaged_at.is_some());
@@ -581,19 +542,14 @@ fn submit_engagement_fails_invalid_session() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
+        let record_id = deliver(USER, campaign_id);
         assert_noop!(
-            AwarizonState::submit_engagement(
-                RuntimeOrigin::signed(USER),
+            AwarizonState::attest_engagement(
+                RuntimeOrigin::signed(DEV),
+                USER,
                 record_id,
                 0u32, // session too short
                 pallet_awarizon_types::MIN_INTERACTIONS,
@@ -608,25 +564,15 @@ fn submit_engagement_fails_if_already_engaged() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
-        assert_ok!(AwarizonState::submit_engagement(
-            RuntimeOrigin::signed(USER),
-            record_id,
-            pallet_awarizon_types::MIN_SESSION_SECONDS,
-            pallet_awarizon_types::MIN_INTERACTIONS,
-        ));
+        let record_id = deliver(USER, campaign_id);
+        attest(USER, record_id);
         assert_noop!(
-            AwarizonState::submit_engagement(
-                RuntimeOrigin::signed(USER),
+            AwarizonState::attest_engagement(
+                RuntimeOrigin::signed(DEV),
+                USER,
                 record_id,
                 pallet_awarizon_types::MIN_SESSION_SECONDS,
                 pallet_awarizon_types::MIN_INTERACTIONS,
@@ -648,22 +594,14 @@ fn setup_engaged_record(
     manifest_hash: [u8; 32],
     campaign_id: [u8; 32],
     record_id: [u8; 32],
-) {
+) -> [u8; 32] {
     setup_verified_developer(dev);
     setup_manifest(dev, manifest_hash);
     setup_campaign(dev, campaign_id, manifest_hash);
-    assert_ok!(AwarizonState::deliver_to_inbox(
-        RuntimeOrigin::signed(dev),
-        user,
-        campaign_id,
-        record_id,
-    ));
-    assert_ok!(AwarizonState::submit_engagement(
-        RuntimeOrigin::signed(user),
-        record_id,
-        pallet_awarizon_types::MIN_SESSION_SECONDS,
-        pallet_awarizon_types::MIN_INTERACTIONS,
-    ));
+    let rid = deliver(user, campaign_id);
+    attest(user, rid);
+    let _ = record_id;
+    rid
 }
 
 #[test]
@@ -672,14 +610,15 @@ fn claim_reward_works_gaming_category() {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
         let record_id = [30u8; 32];
-        setup_engaged_record(DEV, USER, manifest_hash, campaign_id, record_id);
+        let record_id = setup_engaged_record(DEV, USER, manifest_hash, campaign_id, record_id);
         let balance_before = pallet_balances::Pallet::<Test>::free_balance(USER);
         assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), record_id));
         let balance_after = pallet_balances::Pallet::<Test>::free_balance(USER);
         // Gaming category → 1.5 RIZ
-        assert_eq!(balance_after - balance_before, 1_500_000_000_000u128);
-        let record = InboxRecords::<Test>::get(USER, record_id).expect("record must exist");
-        assert!(record.reward_claimed);
+        assert_eq!(balance_after - balance_before, pallet_awarizon_types::REWARD_DEFI_GAMING);
+        // Claimed records leave the inbox.
+        assert!(InboxRecords::<Test>::get(USER, record_id).is_none());
+        assert_eq!(WalletInboxCount::<Test>::get(USER), 0u32);
     });
 }
 
@@ -688,16 +627,10 @@ fn claim_reward_fails_if_not_engaged() {
     new_test_ext().execute_with(|| {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
+        let record_id = deliver(USER, campaign_id);
         // Record is Delivered, not Engaged
         assert_noop!(
             AwarizonState::claim_reward(RuntimeOrigin::signed(USER), record_id),
@@ -712,11 +645,11 @@ fn claim_reward_fails_if_already_claimed() {
         let manifest_hash = [10u8; 32];
         let campaign_id = [20u8; 32];
         let record_id = [30u8; 32];
-        setup_engaged_record(DEV, USER, manifest_hash, campaign_id, record_id);
+        let record_id = setup_engaged_record(DEV, USER, manifest_hash, campaign_id, record_id);
         assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), record_id));
         assert_noop!(
             AwarizonState::claim_reward(RuntimeOrigin::signed(USER), record_id),
-            Error::<Test>::EngagementInvalid
+            Error::<Test>::InboxRecordNotFound
         );
     });
 }
@@ -730,23 +663,20 @@ fn update_wallet_index_increments_total_wallets_once() {
             BoundedVec::try_from(vec![0x01u8]).unwrap();
         assert_ok!(AwarizonState::update_wallet_index(
             RuntimeOrigin::signed(USER),
-            365u32,
-            50u32,
             history.clone(),
             1u8,
         ));
         assert_eq!(TotalWallets::<Test>::get(), 1u64);
-        assert_eq!(WalletAgeIndex::<Test>::get(USER), Some(365u32));
-        assert_eq!(WalletActivityIndex::<Test>::get(USER), Some(50u32));
+        assert_eq!(WalletIndexed::<Test>::get(USER), Some(1u64));
         assert_eq!(WalletRegionCode::<Test>::get(USER), Some(1u8));
-        // Second call — TotalWallets must not increment again
+        // Second call — TotalWallets must not increment again, opt-in block kept
+        frame_system::Pallet::<Test>::set_block_number(50);
         assert_ok!(AwarizonState::update_wallet_index(
             RuntimeOrigin::signed(USER),
-            366u32,
-            51u32,
             history,
             2u8,
         ));
+        assert_eq!(WalletIndexed::<Test>::get(USER), Some(1u64));
         assert_eq!(TotalWallets::<Test>::get(), 1u64);
     });
 }
@@ -757,11 +687,11 @@ fn update_wallet_index_multiple_unique_wallets() {
         let history: BoundedVec<u8, frame_support::traits::ConstU32<8>> = BoundedVec::new();
         assert_ok!(AwarizonState::update_wallet_index(
             RuntimeOrigin::signed(DEV),
-            100u32, 10u32, history.clone(), 0u8,
+            history.clone(), 0u8,
         ));
         assert_ok!(AwarizonState::update_wallet_index(
             RuntimeOrigin::signed(USER),
-            200u32, 20u32, history, 0u8,
+            history, 0u8,
         ));
         assert_eq!(TotalWallets::<Test>::get(), 2u64);
     });
@@ -816,7 +746,7 @@ fn expire_campaign_fails_before_expiry() {
         setup_verified_developer(DEV);
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
-        // Campaign expires_at = 0 + 28_800; current block = 0
+        // Campaign expires_at = 1 + 28_800; current block = 1
         assert_noop!(
             AwarizonState::expire_campaign(RuntimeOrigin::signed(USER), campaign_id),
             Error::<Test>::NotExpiredYet
@@ -833,7 +763,7 @@ fn expire_campaign_works_after_expiry() {
         setup_manifest(DEV, manifest_hash);
         setup_campaign(DEV, campaign_id, manifest_hash);
         let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
+        frame_system::Pallet::<Test>::set_block_number(1 + epoch_len);
         assert_ok!(AwarizonState::expire_campaign(RuntimeOrigin::signed(USER), campaign_id));
         let campaign = Campaigns::<Test>::get(campaign_id).expect("campaign must exist");
         assert_eq!(campaign.status, CampaignStatus::Expired);
@@ -850,7 +780,7 @@ fn expire_campaign_decrements_active_count() {
         setup_campaign(DEV, campaign_id, manifest_hash);
         assert_eq!(ActiveCampaignCount::<Test>::get(), 1u64);
         let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
+        frame_system::Pallet::<Test>::set_block_number(1 + epoch_len);
         assert_ok!(AwarizonState::expire_campaign(RuntimeOrigin::signed(USER), campaign_id));
         assert_eq!(ActiveCampaignCount::<Test>::get(), 0u64);
     });
@@ -900,365 +830,631 @@ fn create_campaign_burns_20_percent_of_storage_fee() {
 }
 
 // ================================================================
-// PHASE 8: OCW UNSIGNED EXTRINSIC TESTS
+// DELIVERY, HOOKS, STAKE LIFECYCLE
 // ================================================================
 
-#[test]
-fn ocw_expire_campaign_works_via_none_origin() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
-        assert_ok!(AwarizonState::ocw_expire_campaign(
-            RuntimeOrigin::none(),
-            campaign_id,
-            epoch_len,
-        ));
-        let campaign = Campaigns::<Test>::get(campaign_id).expect("campaign must exist");
-        assert_eq!(campaign.status, CampaignStatus::Expired);
-        assert_eq!(ActiveCampaignCount::<Test>::get(), 0u64);
-    });
-}
+use frame_support::traits::{Hooks, ReservableCurrency};
+use frame_support::weights::Weight;
 
-#[test]
-fn ocw_expire_campaign_fails_if_not_expired() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        frame_system::Pallet::<Test>::set_block_number(1u64);
-        assert_noop!(
-            AwarizonState::ocw_expire_campaign(RuntimeOrigin::none(), campaign_id, 1u64),
-            Error::<Test>::NotExpiredYet
-        );
-    });
-}
+const RIZ: u128 = pallet_awarizon_types::RIZ;
+const FEE: u128 = pallet_awarizon_types::DEFAULT_DELIVERY_FEE_PER_WALLET;
 
-#[test]
-fn ocw_expire_campaign_rejects_signed_origin() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
-        assert_noop!(
-            AwarizonState::ocw_expire_campaign(RuntimeOrigin::signed(DEV), campaign_id, epoch_len),
-            frame_support::error::BadOrigin
-        );
-    });
-}
-
-#[test]
-fn ocw_advance_epoch_works_via_none_origin() {
-    new_test_ext().execute_with(|| {
-        let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
-        EpochStartBlock::<Test>::put(0u64);
-        assert_ok!(AwarizonState::ocw_advance_epoch(RuntimeOrigin::none(), epoch_len));
-        assert_eq!(CurrentEpoch::<Test>::get(), 1u64);
-        assert_eq!(EpochStartBlock::<Test>::get(), epoch_len);
-    });
-}
-
-#[test]
-fn ocw_advance_epoch_fails_before_epoch_length() {
-    new_test_ext().execute_with(|| {
-        frame_system::Pallet::<Test>::set_block_number(0u64);
-        EpochStartBlock::<Test>::put(0u64);
-        assert_noop!(
-            AwarizonState::ocw_advance_epoch(RuntimeOrigin::none(), 0u64),
-            Error::<Test>::EpochNotReady
-        );
-    });
-}
-
-#[test]
-fn ocw_advance_epoch_rejects_signed_origin() {
-    new_test_ext().execute_with(|| {
-        let epoch_len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
-        frame_system::Pallet::<Test>::set_block_number(epoch_len);
-        assert_noop!(
-            AwarizonState::ocw_advance_epoch(RuntimeOrigin::signed(DEV), epoch_len),
-            frame_support::error::BadOrigin
-        );
-    });
-}
-
-#[test]
-fn ocw_prune_inbox_record_works_via_none_origin() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
-        // Dismiss so it's prunable
-        assert_ok!(AwarizonState::dismiss_inbox_record(RuntimeOrigin::signed(USER), record_id));
-        // Advance block past pruning threshold (864_000 blocks)
-        frame_system::Pallet::<Test>::set_block_number(864_001u64);
-        assert_ok!(AwarizonState::ocw_prune_inbox_record(
-            RuntimeOrigin::none(),
-            USER,
-            record_id,
-            864_001u64,
-        ));
-        assert!(InboxRecords::<Test>::get(USER, record_id).is_none());
-        assert_eq!(WalletInboxCount::<Test>::get(USER), 0u32);
-    });
-}
-
-#[test]
-fn ocw_prune_inbox_record_fails_if_still_delivered() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
-            RuntimeOrigin::signed(DEV),
-            USER,
-            campaign_id,
-            record_id,
-        ));
-        frame_system::Pallet::<Test>::set_block_number(864_001u64);
-        // Record is Delivered, not prunable
-        assert_noop!(
-            AwarizonState::ocw_prune_inbox_record(
-                RuntimeOrigin::none(),
-                USER,
-                record_id,
-                864_001u64,
-            ),
-            Error::<Test>::EngagementInvalid
-        );
-    });
-}
-
-// ================================================================
-// OCW CAMPAIGN DELIVERY TESTS
-// ================================================================
-
-const DELIVERY_FEE_PER_WALLET: u128 = 10_000_000_000u128;
-
+/// Opt a wallet into targeting with no categories and region 0.
 fn index_wallet(wallet: AccountId) {
-    let history: BoundedVec<u8, frame_support::traits::ConstU32<8>> = BoundedVec::new();
     assert_ok!(AwarizonState::update_wallet_index(
         RuntimeOrigin::signed(wallet),
-        100u32,
-        10u32,
-        history,
+        BoundedVec::new(),
         0u8,
     ));
 }
 
-// ---- trigger_campaign_delivery -------------------------------------------
+/// Opt `wallet` in and deliver `campaign_id` to it from DEV. Returns the record id.
+fn deliver(wallet: AccountId, campaign_id: [u8; 32]) -> [u8; 32] {
+    if WalletIndexed::<Test>::get(wallet).is_none() {
+        index_wallet(wallet);
+    }
+    assert_ok!(AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), wallet, campaign_id));
+    AwarizonState::record_id_for(&campaign_id, &wallet)
+}
 
-#[test]
-fn trigger_campaign_delivery_works() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        index_wallet(USER);
+fn setup_all(campaign_id: [u8; 32]) {
+    setup_verified_developer(DEV);
+    setup_manifest(DEV, [10u8; 32]);
+    setup_campaign(DEV, campaign_id, [10u8; 32]);
+}
 
-        let balance_before = pallet_balances::Pallet::<Test>::free_balance(DEV);
-        assert_ok!(AwarizonState::trigger_campaign_delivery(
-            RuntimeOrigin::signed(DEV),
-            campaign_id,
-        ));
-        let balance_after = pallet_balances::Pallet::<Test>::free_balance(DEV);
+fn run_idle() {
+    let n = System::block_number();
+    AwarizonState::on_idle(n, Weight::from_parts(u64::MAX / 4, u64::MAX / 4));
+}
 
-        assert_eq!(balance_before - balance_after, DELIVERY_FEE_PER_WALLET);
-        assert_eq!(PendingOcwDelivery::<Test>::get(campaign_id), Some(0u64));
-        assert_eq!(OcwDeliveryCursor::<Test>::get(campaign_id), 0u32);
-    });
+fn go_to(n: u64) {
+    System::set_block_number(n);
+    AwarizonState::on_initialize(n);
 }
 
 #[test]
-fn trigger_campaign_delivery_fails_if_no_matching_wallets() {
+fn deliver_to_inbox_rejects_other_developers() {
     new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        // No wallet has been indexed yet.
-        assert_noop!(
-            AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), campaign_id),
-            Error::<Test>::NoMatchingWallets
-        );
-    });
-}
-
-#[test]
-fn trigger_campaign_delivery_fails_if_already_triggered() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
+        let cid = [20u8; 32];
+        setup_all(cid);
         index_wallet(USER);
-        assert_ok!(AwarizonState::trigger_campaign_delivery(
-            RuntimeOrigin::signed(DEV),
-            campaign_id,
-        ));
+        setup_verified_developer(3);
         assert_noop!(
-            AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), campaign_id),
-            Error::<Test>::DeliveryAlreadyTriggered
-        );
-    });
-}
-
-#[test]
-fn trigger_campaign_delivery_fails_if_unauthorized() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        index_wallet(USER);
-        assert_noop!(
-            AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(USER), campaign_id),
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(3), USER, cid),
             Error::<Test>::Unauthorized
         );
+        // Not a developer at all.
+        assert_noop!(
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(4), USER, cid),
+            Error::<Test>::DeveloperNotFound
+        );
     });
 }
 
-// ---- ocw_deliver_batch -----------------------------------------------------
-
 #[test]
-fn ocw_deliver_batch_delivers_and_completes_via_none_origin() {
+fn deliver_to_inbox_requires_opt_in_and_charges_fee() {
     new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [40u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_noop!(
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), USER, cid),
+            Error::<Test>::WalletNotTargeted
+        );
         index_wallet(USER);
-        assert_ok!(AwarizonState::trigger_campaign_delivery(
-            RuntimeOrigin::signed(DEV),
-            campaign_id,
-        ));
-
-        assert_ok!(AwarizonState::ocw_deliver_batch(
-            RuntimeOrigin::none(),
-            campaign_id,
-            vec![USER],
-            vec![record_id],
-            true,
-        ));
-
-        let record = InboxRecords::<Test>::get(USER, record_id).expect("record must exist");
-        assert_eq!(record.status, InboxRecordStatus::Delivered);
-        assert_eq!(WalletInboxCount::<Test>::get(USER), 1u32);
-        assert_eq!(Campaigns::<Test>::get(campaign_id).unwrap().current_deliveries, 1u64);
-        assert!(OcwDeliveryAttempted::<Test>::get(campaign_id, USER));
-        assert!(PendingOcwDelivery::<Test>::get(campaign_id).is_none());
-        assert_eq!(OcwDeliveryCursor::<Test>::get(campaign_id), 0u32);
-    });
-}
-
-#[test]
-fn ocw_deliver_batch_rejects_signed_origin() {
-    new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [40u8; 32];
-        setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
+        let before = Balances::free_balance(DEV);
+        assert_ok!(AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), USER, cid));
+        assert_eq!(before - Balances::free_balance(DEV), FEE);
         assert_noop!(
-            AwarizonState::ocw_deliver_batch(
-                RuntimeOrigin::signed(DEV),
-                campaign_id,
-                vec![USER],
-                vec![record_id],
-                true,
-            ),
-            frame_support::error::BadOrigin
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), USER, cid),
+            Error::<Test>::AlreadyDeliveredToWallet
+        );
+        assert_noop!(
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), DEV, cid),
+            Error::<Test>::SelfEngagement
         );
     });
 }
 
 #[test]
-fn ocw_deliver_batch_skips_already_attempted_wallet() {
+fn deliver_to_inbox_enforces_targeting_from_chain_state() {
     new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [40u8; 32];
+        let cid = [21u8; 32];
         setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::ocw_deliver_batch(
-            RuntimeOrigin::none(),
-            campaign_id,
-            vec![USER],
-            vec![record_id],
-            false,
+        setup_manifest(DEV, [10u8; 32]);
+        let mut t = empty_targeting();
+        t.riz_balance_min = Some(2_000_000 * RIZ); // more than USER holds
+        assert_ok!(AwarizonState::create_campaign(
+            RuntimeOrigin::signed(DEV), cid, [10u8; 32], t, 1, 100
         ));
-        assert_eq!(Campaigns::<Test>::get(campaign_id).unwrap().current_deliveries, 1u64);
-
-        // Re-delivering the same wallet must be a no-op — already attempted.
-        assert_ok!(AwarizonState::ocw_deliver_batch(
-            RuntimeOrigin::none(),
-            campaign_id,
-            vec![USER],
-            vec![[41u8; 32]],
-            false,
-        ));
-        assert_eq!(Campaigns::<Test>::get(campaign_id).unwrap().current_deliveries, 1u64);
+        index_wallet(USER);
+        assert_noop!(
+            AwarizonState::deliver_to_inbox(RuntimeOrigin::signed(DEV), USER, cid),
+            Error::<Test>::WalletNotTargeted
+        );
     });
 }
 
 #[test]
-fn ocw_prune_inbox_record_fails_if_not_old_enough() {
+fn wallet_age_is_measured_from_opt_in() {
     new_test_ext().execute_with(|| {
-        let manifest_hash = [10u8; 32];
-        let campaign_id = [20u8; 32];
-        let record_id = [30u8; 32];
+        index_wallet(USER);
+        let mut t = empty_targeting();
+        t.wallet_age_min = Some(2);
+        let day = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
+        assert!(!AwarizonState::wallet_matches_targeting(&USER, 1, &t, 1 + day));
+        assert!(AwarizonState::wallet_matches_targeting(&USER, 1, &t, 1 + 2 * day));
+        t.wallet_age_max = Some(3);
+        assert!(!AwarizonState::wallet_matches_targeting(&USER, 1, &t, 1 + 4 * day));
+    });
+}
+
+#[test]
+fn developer_cannot_engage_with_own_campaign() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        // Even a record planted directly for the developer cannot be engaged or claimed.
+        let rid = AwarizonState::record_id_for(&cid, &DEV);
+        let mut rec = make_inbox_record(DEV);
+        rec.record_id = rid;
+        InboxRecords::<Test>::insert(DEV, rid, rec);
+        assert_noop!(
+            AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), DEV, rid, 999, 999),
+            Error::<Test>::SelfEngagement
+        );
+    });
+}
+
+#[test]
+fn create_campaign_reports_specific_errors() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_noop!(
+            AwarizonState::create_campaign(
+                RuntimeOrigin::signed(DEV), cid, [10u8; 32], empty_targeting(), 1, 10
+            ),
+            Error::<Test>::CampaignAlreadyExists
+        );
+        assert_noop!(
+            AwarizonState::create_campaign(
+                RuntimeOrigin::signed(DEV), [21u8; 32], [10u8; 32], empty_targeting(), 0, 10
+            ),
+            Error::<Test>::InvalidDuration
+        );
+        assert_noop!(
+            AwarizonState::create_campaign(
+                RuntimeOrigin::signed(DEV), [21u8; 32], [10u8; 32], empty_targeting(), 1, 0
+            ),
+            Error::<Test>::InvalidDeliveryCap
+        );
+    });
+}
+
+#[test]
+fn trigger_delivery_escrows_delivers_in_on_idle_and_refunds() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
         setup_verified_developer(DEV);
-        setup_manifest(DEV, manifest_hash);
-        setup_campaign(DEV, campaign_id, manifest_hash);
-        assert_ok!(AwarizonState::deliver_to_inbox(
+        setup_manifest(DEV, [10u8; 32]);
+        // Cap 2 deliveries, 3 opted-in wallets.
+        assert_ok!(AwarizonState::create_campaign(
+            RuntimeOrigin::signed(DEV), cid, [10u8; 32], empty_targeting(), 1, 2
+        ));
+        for w in [USER, 3, 4] {
+            index_wallet(w);
+        }
+        let reserved_before = Balances::reserved_balance(DEV);
+        assert_ok!(AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), cid));
+        assert_eq!(Balances::reserved_balance(DEV) - reserved_before, 2 * FEE);
+        assert_noop!(
+            AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), cid),
+            Error::<Test>::DeliveryAlreadyTriggered
+        );
+
+        run_idle();
+        let c = Campaigns::<Test>::get(cid).unwrap();
+        assert_eq!(c.current_deliveries, 2);
+        assert!(DeliveryJobs::<Test>::get(cid).is_none());
+        // Both escrowed fees were spent (burned); stake untouched.
+        assert_eq!(Balances::reserved_balance(DEV), reserved_before);
+        let delivered = [USER, 3, 4]
+            .iter()
+            .filter(|w| InboxRecords::<Test>::get(**w, AwarizonState::record_id_for(&cid, w)).is_some())
+            .count();
+        assert_eq!(delivered, 2);
+    });
+}
+
+#[test]
+fn delivery_refunds_unused_escrow_when_fewer_wallets_match() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_verified_developer(DEV);
+        setup_manifest(DEV, [10u8; 32]);
+        let mut t = empty_targeting();
+        t.region_codes = BoundedVec::try_from(vec![7u8]).unwrap();
+        assert_ok!(AwarizonState::create_campaign(
+            RuntimeOrigin::signed(DEV), cid, [10u8; 32], t, 1, 100
+        ));
+        index_wallet(USER); // region 0: no match
+        assert_ok!(AwarizonState::update_wallet_index(
+            RuntimeOrigin::signed(3), BoundedVec::new(), 7u8
+        ));
+        let reserved_before = Balances::reserved_balance(DEV);
+        let free_before = Balances::free_balance(DEV);
+        assert_ok!(AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), cid));
+        run_idle();
+        assert_eq!(Campaigns::<Test>::get(cid).unwrap().current_deliveries, 1);
+        assert_eq!(Balances::reserved_balance(DEV), reserved_before);
+        // Only the one delivery was paid for.
+        assert_eq!(free_before - Balances::free_balance(DEV), FEE);
+    });
+}
+
+#[test]
+fn terminate_campaign_refunds_pending_escrow() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        index_wallet(USER);
+        let free_before = Balances::free_balance(DEV);
+        assert_ok!(AwarizonState::trigger_campaign_delivery(RuntimeOrigin::signed(DEV), cid));
+        assert!(Balances::free_balance(DEV) < free_before);
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        assert_eq!(Balances::free_balance(DEV), free_before);
+        assert!(DeliveryJobs::<Test>::get(cid).is_none());
+    });
+}
+
+#[test]
+fn campaign_expires_in_on_initialize_and_is_cleaned_up() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        deliver(USER, cid);
+        let expires_at = Campaigns::<Test>::get(cid).unwrap().expires_at;
+        assert_eq!(ActiveCampaignCount::<Test>::get(), 1);
+        go_to(expires_at);
+        assert_eq!(Campaigns::<Test>::get(cid).unwrap().status, CampaignStatus::Expired);
+        assert_eq!(ActiveCampaignCount::<Test>::get(), 0);
+        assert_eq!(DeveloperActiveCampaigns::<Test>::get(DEV), 0);
+        run_idle();
+        assert!(Campaigns::<Test>::get(cid).is_none());
+        assert!(DeliveredTo::<Test>::get(cid, USER).is_none());
+        assert!(DeveloperCampaigns::<Test>::get(DEV).is_empty());
+        // The wallet's record survives until the inbox TTL.
+        assert!(InboxRecords::<Test>::get(USER, AwarizonState::record_id_for(&cid, &USER)).is_some());
+    });
+}
+
+#[test]
+fn epoch_advances_in_on_initialize() {
+    new_test_ext().execute_with(|| {
+        let len = pallet_awarizon_types::EPOCH_LENGTH_BLOCKS as u64;
+        go_to(len - 1);
+        assert_eq!(CurrentEpoch::<Test>::get(), 0);
+        go_to(len);
+        assert_eq!(CurrentEpoch::<Test>::get(), 1);
+        assert_eq!(EpochStartBlock::<Test>::get(), len);
+    });
+}
+
+#[test]
+fn old_inbox_records_are_pruned_whatever_their_status() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid); // stays Delivered: never acted on
+        assert_eq!(WalletInboxCount::<Test>::get(USER), 1);
+        let ttl = pallet_awarizon_types::INBOX_PRUNING_THRESHOLD_BLOCKS as u64;
+        System::set_block_number(1 + ttl - 1);
+        run_idle();
+        assert!(InboxRecords::<Test>::get(USER, rid).is_some());
+        System::set_block_number(1 + ttl);
+        run_idle();
+        assert!(InboxRecords::<Test>::get(USER, rid).is_none());
+        assert_eq!(WalletInboxCount::<Test>::get(USER), 0);
+    });
+}
+
+#[test]
+fn unstake_below_threshold_needs_campaigns_ended_and_unbonds() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_noop!(
+            AwarizonState::unstake_riz(RuntimeOrigin::signed(DEV), STAKE),
+            Error::<Test>::ActiveCampaignsExist
+        );
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        assert_ok!(AwarizonState::unstake_riz(RuntimeOrigin::signed(DEV), STAKE));
+        assert_eq!(DeveloperProfiles::<Test>::get(DEV).unwrap().status, DeveloperStatus::Unverified);
+        assert_eq!(TotalStaked::<Test>::get(), 0);
+        // Still reserved during unbonding.
+        assert_eq!(Balances::reserved_balance(DEV), STAKE);
+        assert_noop!(
+            AwarizonState::withdraw_unbonded(RuntimeOrigin::signed(DEV)),
+            Error::<Test>::UnbondingNotFinished
+        );
+        System::set_block_number(1 + pallet_awarizon_types::DEVELOPER_UNBONDING_BLOCKS as u64);
+        assert_ok!(AwarizonState::withdraw_unbonded(RuntimeOrigin::signed(DEV)));
+        assert_eq!(Balances::reserved_balance(DEV), 0);
+        // Unverified developers can't create campaigns.
+        assert_noop!(
+            AwarizonState::create_campaign(
+                RuntimeOrigin::signed(DEV), [22u8; 32], [10u8; 32], empty_targeting(), 1, 10
+            ),
+            Error::<Test>::DeveloperNotVerified
+        );
+    });
+}
+
+#[test]
+fn suspend_developer_slashes_and_ends_campaigns() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_noop!(
+            AwarizonState::suspend_developer(RuntimeOrigin::signed(USER), DEV, STAKE / 2),
+            sp_runtime::DispatchError::BadOrigin
+        );
+        let issuance = Balances::total_issuance();
+        assert_ok!(AwarizonState::suspend_developer(RuntimeOrigin::root(), DEV, STAKE / 2));
+        let p = DeveloperProfiles::<Test>::get(DEV).unwrap();
+        assert_eq!(p.status, DeveloperStatus::Suspended);
+        assert_eq!(p.violation_count, 1);
+        assert_eq!(p.staked_riz, STAKE / 2);
+        assert_eq!(issuance - Balances::total_issuance(), STAKE / 2);
+        assert_eq!(Campaigns::<Test>::get(cid).unwrap().status, CampaignStatus::Terminated);
+        assert_noop!(
+            AwarizonState::unstake_riz(RuntimeOrigin::signed(DEV), 1),
+            Error::<Test>::DeveloperSuspended
+        );
+        assert_ok!(AwarizonState::reinstate_developer(RuntimeOrigin::root(), DEV));
+        // Half the stake is below the 1 RIZ mock threshold.
+        assert_eq!(DeveloperProfiles::<Test>::get(DEV).unwrap().status, DeveloperStatus::Unverified);
+    });
+}
+
+#[test]
+fn deregister_manifest_only_when_unused() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_noop!(
+            AwarizonState::deregister_manifest(RuntimeOrigin::signed(DEV), [10u8; 32]),
+            Error::<Test>::ManifestInUse
+        );
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        assert_ok!(AwarizonState::deregister_manifest(RuntimeOrigin::signed(DEV), [10u8; 32]));
+        assert!(AppManifests::<Test>::get([10u8; 32]).is_none());
+        assert!(DeveloperManifests::<Test>::get(DEV).is_empty());
+    });
+}
+
+#[test]
+fn clear_wallet_index_opts_out() {
+    new_test_ext().execute_with(|| {
+        index_wallet(USER);
+        assert_eq!(TotalWallets::<Test>::get(), 1);
+        assert_ok!(AwarizonState::clear_wallet_index(RuntimeOrigin::signed(USER)));
+        assert_eq!(TotalWallets::<Test>::get(), 0);
+        assert!(WalletIndexed::<Test>::get(USER).is_none());
+        assert!(WalletRegionCode::<Test>::get(USER).is_none());
+    });
+}
+
+#[test]
+fn update_wallet_index_rejects_unknown_categories() {
+    new_test_ext().execute_with(|| {
+        assert_noop!(
+            AwarizonState::update_wallet_index(
+                RuntimeOrigin::signed(USER),
+                BoundedVec::try_from(vec![0xEEu8]).unwrap(),
+                0
+            ),
+            Error::<Test>::InvalidCategory
+        );
+    });
+}
+
+#[test]
+fn set_delivery_fee_is_root_only() {
+    new_test_ext().execute_with(|| {
+        assert_noop!(
+            AwarizonState::set_delivery_fee(RuntimeOrigin::signed(DEV), 0),
+            sp_runtime::DispatchError::BadOrigin
+        );
+        assert_ok!(AwarizonState::set_delivery_fee(RuntimeOrigin::root(), 5));
+        assert_eq!(DeliveryFeePerWallet::<Test>::get(), 5);
+    });
+}
+
+#[test]
+fn stake_reserve_is_separate_from_escrow() {
+    new_test_ext().execute_with(|| {
+        setup_verified_developer(DEV);
+        assert_eq!(Balances::reserved_balance(DEV), STAKE);
+        assert!(<Balances as ReservableCurrency<u64>>::can_reserve(&DEV, STAKE));
+    });
+}
+
+/// Fund DEV's campaign for one more reward (if needed) and attest `user`'s engagement as DEV.
+fn attest(user: AccountId, record_id: [u8; 32]) {
+    let rec = InboxRecords::<Test>::get(user, record_id).expect("record exists");
+    let reward = AwarizonState::reward_for(&rec.category);
+    if CampaignRewards::<Test>::get(rec.campaign_id).remaining < reward {
+        assert_ok!(AwarizonState::fund_campaign_rewards(
             RuntimeOrigin::signed(DEV),
+            rec.campaign_id,
+            reward,
+        ));
+    }
+    assert_ok!(AwarizonState::attest_engagement(
+        RuntimeOrigin::signed(DEV),
+        user,
+        record_id,
+        pallet_awarizon_types::MIN_SESSION_SECONDS,
+        pallet_awarizon_types::MIN_INTERACTIONS,
+    ));
+}
+
+const ATTESTER: AccountId = 5;
+
+#[test]
+fn only_developer_or_its_attester_can_attest() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        assert_ok!(AwarizonState::fund_campaign_rewards(RuntimeOrigin::signed(DEV), cid, 10 * RIZ));
+        let args = (pallet_awarizon_types::MIN_SESSION_SECONDS, pallet_awarizon_types::MIN_INTERACTIONS);
+        // The wallet can't vouch for itself, nor can a stranger.
+        assert_noop!(
+            AwarizonState::attest_engagement(RuntimeOrigin::signed(USER), USER, rid, args.0, args.1),
+            Error::<Test>::NotAttester
+        );
+        assert_noop!(
+            AwarizonState::attest_engagement(RuntimeOrigin::signed(ATTESTER), USER, rid, args.0, args.1),
+            Error::<Test>::NotAttester
+        );
+        assert_ok!(AwarizonState::set_attester(RuntimeOrigin::signed(DEV), Some(ATTESTER)));
+        assert_ok!(AwarizonState::attest_engagement(
+            RuntimeOrigin::signed(ATTESTER),
             USER,
-            campaign_id,
-            record_id,
+            rid,
+            args.0,
+            args.1
         ));
-        assert_ok!(AwarizonState::dismiss_inbox_record(RuntimeOrigin::signed(USER), record_id));
-        // Only 100 blocks old — below threshold
-        frame_system::Pallet::<Test>::set_block_number(100u64);
+        assert_eq!(InboxRecords::<Test>::get(USER, rid).unwrap().status, InboxRecordStatus::Engaged);
+    });
+}
+
+#[test]
+fn attestation_needs_budget_and_claims_are_paid_by_the_developer() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        let reward = AwarizonState::reward_for(&InboxRecords::<Test>::get(USER, rid).unwrap().category);
         assert_noop!(
-            AwarizonState::ocw_prune_inbox_record(
-                RuntimeOrigin::none(),
-                USER,
-                record_id,
-                100u64,
-            ),
-            Error::<Test>::NotExpiredYet
+            AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid, 999, 999),
+            Error::<Test>::RewardBudgetExhausted
         );
+        let reserved0 = Balances::reserved_balance(DEV);
+        assert_ok!(AwarizonState::fund_campaign_rewards(RuntimeOrigin::signed(DEV), cid, reward));
+        assert_eq!(Balances::reserved_balance(DEV), reserved0 + reward);
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid, 999, 999));
+        assert_eq!(
+            CampaignRewards::<Test>::get(cid),
+            RewardBudget { remaining: 0, owed: reward, ..Default::default() }
+        );
+
+        let pool_before = Balances::free_balance(999);
+        let user_before = Balances::free_balance(USER);
+        assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), rid));
+        assert_eq!(Balances::free_balance(USER) - user_before, reward);
+        assert_eq!(Balances::reserved_balance(DEV), reserved0);
+        assert_eq!(Balances::free_balance(999), pool_before, "protocol pool pays nothing");
+        assert!(!CampaignRewards::<Test>::contains_key(cid));
+    });
+}
+
+#[test]
+fn unallocated_budget_is_refunded_when_campaign_ends_but_owed_stays_claimable() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        let reward = AwarizonState::reward_for(&InboxRecords::<Test>::get(USER, rid).unwrap().category);
+        let reserved0 = Balances::reserved_balance(DEV);
+        assert_ok!(AwarizonState::fund_campaign_rewards(RuntimeOrigin::signed(DEV), cid, 10 * reward));
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid, 999, 999));
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        // 9 rewards' worth refunded; one stays reserved for the attested engagement.
+        assert_eq!(Balances::reserved_balance(DEV), reserved0 + reward);
+        assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), rid));
+        assert_eq!(Balances::reserved_balance(DEV), reserved0);
+    });
+}
+
+#[test]
+fn pruned_unclaimed_engagement_returns_its_reward() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        let reserved0 = Balances::reserved_balance(DEV);
+        attest(USER, rid);
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        System::set_block_number(1 + pallet_awarizon_types::INBOX_PRUNING_THRESHOLD_BLOCKS as u64);
+        run_idle();
+        assert!(InboxRecords::<Test>::get(USER, rid).is_none());
+        assert_eq!(Balances::reserved_balance(DEV), reserved0);
+        assert!(!CampaignRewards::<Test>::contains_key(cid));
+    });
+}
+
+const POOL: AccountId = 999;
+
+#[test]
+fn only_governance_can_sponsor_and_grants_are_bounded_by_the_pool() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        assert_ok!(AwarizonState::request_sponsorship(RuntimeOrigin::signed(DEV), cid, 500 * RIZ));
+        assert_eq!(SponsorshipRequests::<Test>::get(cid), Some(500 * RIZ));
+        assert_noop!(
+            AwarizonState::sponsor_campaign(RuntimeOrigin::signed(DEV), cid, 500 * RIZ),
+            sp_runtime::DispatchError::BadOrigin
+        );
+        assert_noop!(
+            AwarizonState::sponsor_campaign(
+                RuntimeOrigin::root(),
+                cid,
+                pallet_awarizon_types::MAX_SPONSORSHIP_PER_GRANT + 1
+            ),
+            Error::<Test>::SponsorshipTooLarge
+        );
+        // The pool holds 1M RIZ (+ storage fees): two 1M grants can't both fit.
+        let pool = Balances::free_balance(POOL);
+        assert_ok!(AwarizonState::sponsor_campaign(RuntimeOrigin::root(), cid, pool - 10 * RIZ));
+        assert_eq!(SponsorshipRequests::<Test>::get(cid), None);
+        assert_noop!(
+            AwarizonState::sponsor_campaign(RuntimeOrigin::root(), cid, 10 * RIZ),
+            Error::<Test>::SponsorshipTooLarge
+        );
+    });
+}
+
+#[test]
+fn sponsored_rewards_are_paid_by_the_pool_before_the_developer_budget() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid1 = deliver(USER, cid);
+        let rid2 = deliver(3, cid);
+        let reward = AwarizonState::reward_for(&InboxRecords::<Test>::get(USER, rid1).unwrap().category);
+        assert_ok!(AwarizonState::sponsor_campaign(RuntimeOrigin::root(), cid, reward));
+        assert_ok!(AwarizonState::fund_campaign_rewards(RuntimeOrigin::signed(DEV), cid, reward));
+        let dev_reserved = Balances::reserved_balance(DEV);
+        let pool_before = Balances::free_balance(POOL);
+
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid1, 999, 999));
+        assert!(PoolFundedRecords::<Test>::contains_key(rid1));
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), 3, rid2, 999, 999));
+        assert!(!PoolFundedRecords::<Test>::contains_key(rid2));
+
+        assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), rid1));
+        assert_eq!(pool_before - Balances::free_balance(POOL), reward);
+        assert_eq!(Balances::reserved_balance(DEV), dev_reserved);
+        assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(3), rid2));
+        assert_eq!(Balances::reserved_balance(DEV), dev_reserved - reward);
+        assert_eq!(CommittedSponsorship::<Test>::get(), 0);
+        assert!(!CampaignRewards::<Test>::contains_key(cid));
+    });
+}
+
+#[test]
+fn unused_and_revoked_assistance_returns_to_the_pool() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        let reward = AwarizonState::reward_for(&InboxRecords::<Test>::get(USER, rid).unwrap().category);
+        assert_ok!(AwarizonState::sponsor_campaign(RuntimeOrigin::root(), cid, 10 * reward));
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid, 999, 999));
+        assert_ok!(AwarizonState::revoke_sponsorship(RuntimeOrigin::root(), cid));
+        // Only the earned reward stays committed, and it's still claimable.
+        assert_eq!(CommittedSponsorship::<Test>::get(), reward);
+        let rid3 = deliver(3, cid);
+        assert_noop!(
+            AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), 3, rid3, 999, 999),
+            Error::<Test>::RewardBudgetExhausted
+        );
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        assert_ok!(AwarizonState::claim_reward(RuntimeOrigin::signed(USER), rid));
+        assert_eq!(CommittedSponsorship::<Test>::get(), 0);
+    });
+}
+
+#[test]
+fn pruned_pool_funded_engagement_is_uncommitted() {
+    new_test_ext().execute_with(|| {
+        let cid = [20u8; 32];
+        setup_all(cid);
+        let rid = deliver(USER, cid);
+        let reward = AwarizonState::reward_for(&InboxRecords::<Test>::get(USER, rid).unwrap().category);
+        assert_ok!(AwarizonState::sponsor_campaign(RuntimeOrigin::root(), cid, 3 * reward));
+        assert_ok!(AwarizonState::attest_engagement(RuntimeOrigin::signed(DEV), USER, rid, 999, 999));
+        assert_ok!(AwarizonState::terminate_campaign(RuntimeOrigin::signed(DEV), cid));
+        assert_eq!(CommittedSponsorship::<Test>::get(), reward);
+        System::set_block_number(1 + pallet_awarizon_types::INBOX_PRUNING_THRESHOLD_BLOCKS as u64);
+        run_idle();
+        assert_eq!(CommittedSponsorship::<Test>::get(), 0);
+        assert!(!PoolFundedRecords::<Test>::contains_key(rid));
+        assert!(!CampaignRewards::<Test>::contains_key(cid));
     });
 }

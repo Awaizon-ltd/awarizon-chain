@@ -33,12 +33,12 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsup && node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@awarizon/sdk": "^2.2.0",
+    "@awarizon/sdk": "^3.0.0",
     "@polkadot/api": "^14.0.0",
-    "@polkadot/keyring": "^13.0.0",
     "@polkadot/util": "^13.0.0",
     "@polkadot/util-crypto": "^13.0.0"
   },

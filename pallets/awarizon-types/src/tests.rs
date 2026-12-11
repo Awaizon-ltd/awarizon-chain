@@ -216,11 +216,21 @@ fn inbox_state_reserve_spells_inboxx() {
 }
 
 #[test]
-fn riz_constant_equals_one_trillion_planck() {
-    assert_eq!(RIZ, 1_000_000_000_000u128);
+fn riz_constant_is_18_decimals() {
+    assert_eq!(RIZ, 1_000_000_000_000_000_000u128);
 }
 
 #[test]
-fn micro_riz_equals_one_million_planck() {
-    assert_eq!(MICRO_RIZ, 1_000_000u128);
+fn micro_riz_is_one_millionth_riz() {
+    assert_eq!(MICRO_RIZ * 1_000_000, RIZ);
+    assert_eq!(MILLI_RIZ * 1_000, RIZ);
+}
+
+#[test]
+fn protocol_amounts_are_riz_scaled() {
+    assert_eq!(YIELD_RESERVE_DAILY_EMISSION, 15_000 * RIZ);
+    assert_eq!(YIELD_RESERVE_TOTAL, 250_000_000 * RIZ);
+    assert_eq!(REWARD_DEFI_GAMING, 1_500 * MILLI_RIZ);
+    assert_eq!(DEFAULT_DELIVERY_FEE_PER_WALLET, 10 * MILLI_RIZ);
+    assert_eq!(MIN_POOL_LIQUIDITY, RIZ);
 }

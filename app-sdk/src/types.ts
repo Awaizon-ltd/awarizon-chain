@@ -103,6 +103,19 @@ export interface AwarizonAppConfig {
   /// Override context manually (for testing)
   context?: Partial<AwarizonContext>
 
+  /// Your backend endpoint that attests engagements on chain. The SDK POSTs
+  /// JSON { address, campaignId, recordId, sessionSeconds, interactions }.
+  /// Your server verifies the engagement however it sees fit, then calls
+  /// awarizon.js `campaigns.attestEngagement()` with your developer or
+  /// attester key and responds 2xx. Rewards are paid from your campaign's
+  /// reward budget, so only attest engagement you trust.
+  /// Required for rewards; without it, triggerReward() fails.
+  attestUrl?: string
+
+  /// How long to wait for the attestation to land on chain before claiming.
+  /// Default: 60000 ms
+  attestTimeoutMs?: number
+
   /// App category — used to update the user's category history after
   /// reward claim. Set this to match your campaign category, e.g. 'DeFi'.
   category?: AppCategory

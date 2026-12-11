@@ -8,7 +8,7 @@ interface RizAmountProps {
 
 export function RizAmount({ planck, decimals = 2, className = '' }: RizAmountProps) {
   return (
-    <span className={`font-mono ${className}`}>
+    <span className={`font-sans ${className}`}>
       {formatRizAmount(planck, decimals)}
       <span className="text-awz-muted ml-1 text-xs">RIZ</span>
     </span>

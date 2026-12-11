@@ -10,7 +10,7 @@ export function Address({ value, className = '' }: AddressProps) {
   return (
     <Link
       to={`/account?address=${encodeURIComponent(value)}`}
-      className={`font-mono text-awz-text text-sm hover:text-awz-green transition-colors ${className}`}
+      className={`font-sans text-awz-text text-sm hover:text-awz-green transition-colors ${className}`}
       title={value}
     >
       {display}

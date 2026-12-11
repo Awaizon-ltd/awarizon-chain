@@ -2,8 +2,7 @@ import type { ApiPromise } from '@polkadot/api'
 import type { SigningSource } from '../utils'
 import {
   getInboxCount, getInboxRecord,
-  buildSubmitEngagement, buildClaimReward, buildDismissInboxRecord,
-  MIN_SESSION_SECONDS, MIN_INTERACTIONS,
+  buildClaimReward, buildDismissInboxRecord,
 } from '@awarizon/sdk'
 import { AwarizonError } from '../errors'
 import { formatAmount, resolveAddress, submitAndWait, type TxResult } from '../utils'
@@ -70,16 +69,6 @@ export class InboxModule {
   }
 
   // WRITE (pair required)
-  async engage(recordId: string): Promise<TxResult> {
-    if (!this.pair) throw AwarizonError.notSigned()
-    // Session data isn't captured by this call — submit the minimum
-    // requirements the chain enforces (MIN_SESSION_SECONDS / MIN_INTERACTIONS).
-    const extrinsic = buildSubmitEngagement(
-      this.api, recordId, MIN_SESSION_SECONDS, MIN_INTERACTIONS
-    )
-    return submitAndWait(extrinsic, this.pair, this.api)
-  }
-
   async claim(recordId: string): Promise<ClaimResult> {
     if (!this.pair) throw AwarizonError.notSigned()
     const record = await getInboxRecord(this.api, this.pair.address, recordId)

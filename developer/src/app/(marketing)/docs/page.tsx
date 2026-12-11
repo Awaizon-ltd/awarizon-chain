@@ -21,7 +21,7 @@ const MODULES: [string, string, string][] = [
   ['campaigns', 'get(), stats(), activeCount()', 'create(), terminate(), deliver()'],
   ['assets', 'balance(), metadata()', 'create(), mint(), transfer(), burn()'],
   ['nfts', 'ownerOf()', 'createCollection(), mint(), transfer(), burn()'],
-  ['validators', 'list(), count(), performance()', 'register(), delegate(), undelegate(), updatePerformance()'],
+  ['validators', 'list(), count(), performance()', 'register(), delegate(), undelegate(), unregister(), withdrawUnbonded()'],
   ['network', 'stats(), block(), subscribe()', '—'],
   ['history', 'indexer-backed tx / campaign / DEX history — works pre-connect()', '—'],
   ['dex', 'quotes, pools, TWAP', 'swapExactIn(), addLiquidity(), createPool()'],
@@ -311,7 +311,8 @@ async function onUserFinishedReading() {
               <li>Users receive your app in their Awarizon wallet inbox.</li>
               <li>The user opens the app — the SDK detects the campaign context automatically.</li>
               <li>The user engages with the app normally.</li>
-              <li>Once the engagement threshold is met, the SDK calls <code>submit_engagement</code> + <code>claim_reward</code> automatically.</li>
+              <li>Once the engagement threshold is met, the SDK POSTs the session to your <code>attestUrl</code>. Your backend verifies it and signs <code>attest_engagement</code> with your developer or attester key.</li>
+              <li>The user&apos;s wallet then calls <code>claim_reward</code>. The reward is paid from the budget you funded for the campaign (<code>fund_campaign_rewards</code>), and anything unspent is refunded when the campaign ends.</li>
               <li>The user sees a &quot;You earned 1.5000 RIZ!&quot; toast.</li>
             </ol>
 

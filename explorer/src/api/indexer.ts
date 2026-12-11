@@ -11,8 +11,8 @@ export interface IndexerBlock {
 
 export interface IndexerTransaction {
   blockNumber: number
-  blockHash: string
-  // Null for rows indexed before the extrinsic_hash column existed.
+  // Only kept for recent blocks (the indexer's rolling window); null after.
+  blockHash: string | null
   extrinsicHash: string | null
   direction: 'sent' | 'received'
   from: string
@@ -25,7 +25,7 @@ export interface IndexerTransaction {
 // used for the chain-wide recent-activity feed.
 export interface RecentTransfer {
   blockNumber: number
-  blockHash: string
+  blockHash: string | null
   extrinsicHash: string | null
   from: string
   to: string

@@ -59,7 +59,7 @@ function BalCard({ label, hint, value, sub, icon }: {
     <div className="bg-awz-surface border border-awz-border rounded-xl p-4 flex flex-col gap-2 shadow-lg">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-awz-muted/70">{label}</span>
+          <span className="text-xs font-sans text-awz-muted/70">{label}</span>
           {hint && (
             <span className="group relative">
               <Info size={10} className="text-awz-muted/30 cursor-help" />
@@ -71,8 +71,8 @@ function BalCard({ label, hint, value, sub, icon }: {
         </div>
         <span className="text-awz-gold/50">{icon}</span>
       </div>
-      <div className="font-mono font-bold text-lg text-awz-text leading-tight">{value}</div>
-      {sub && <div className="text-[10px] text-awz-muted/50 font-mono">{sub}</div>}
+      <div className="font-sans font-bold text-lg text-awz-text leading-tight">{value}</div>
+      {sub && <div className="text-xs text-awz-muted/50 font-sans">{sub}</div>}
     </div>
   )
 }
@@ -80,7 +80,7 @@ function BalCard({ label, hint, value, sub, icon }: {
 /* ── category badge ─────────────────────────────────────────────────── */
 function CatBadge({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-awz-gold/10 border border-awz-gold/20 text-awz-gold text-[10px] font-mono font-semibold uppercase tracking-wide">
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-awz-gold/10 border border-awz-gold/20 text-awz-gold text-xs font-sans font-semibold">
       <Tag size={9} /> {String(label)}
     </span>
   )
@@ -103,17 +103,17 @@ function TxHistory({ address }: { address: string }) {
         title={`Transaction History (${total.toLocaleString()})`}
         badge={
           isFetching
-            ? <span className="flex items-center gap-1 text-[10px] font-mono text-awz-yellow animate-pulse">
+            ? <span className="flex items-center gap-1 text-xs font-sans text-awz-yellow animate-pulse">
                 <Database size={10} /> Loading…
               </span>
-            : <span className="flex items-center gap-1 text-[10px] font-mono text-awz-muted/40">
+            : <span className="flex items-center gap-1 text-xs font-sans text-awz-muted/40">
                 <Database size={10} /> via indexer
               </span>
         }
       />
       {isLoading ? (
         <div className="px-5 py-8 text-center">
-          <p className="text-awz-muted text-xs font-mono animate-pulse">Loading transactions…</p>
+          <p className="text-awz-muted text-xs font-sans animate-pulse">Loading transactions…</p>
         </div>
       ) : txs.length === 0 ? (
         <div className="px-5 py-10 text-center">
@@ -150,28 +150,32 @@ function TxHistory({ address }: { address: string }) {
                 {/* main info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                    <span className="font-mono text-xs text-awz-text font-medium">
+                    <span className="font-sans text-xs text-awz-text font-medium">
                       {sent ? 'Sent to' : 'Received from'}
                     </span>
-                    <span className="font-mono text-xs text-awz-gold truncate max-w-40">
+                    <span className="font-sans text-xs text-awz-gold truncate max-w-40">
                       {counterparty.slice(0, 8)}…{counterparty.slice(-6)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] font-mono text-awz-muted/60">
+                  <div className="flex items-center gap-2 text-xs font-sans text-awz-muted/60">
                     <span>Block #{tx.blockNumber.toLocaleString()}</span>
-                    <span>·</span>
-                    <span className="text-awz-muted/40 truncate max-w-36">
-                      {tx.blockHash.slice(0, 10)}…{tx.blockHash.slice(-6)}
-                    </span>
+                    {tx.blockHash && (
+                      <>
+                        <span>·</span>
+                        <span className="text-awz-muted/40 truncate max-w-36">
+                          {tx.blockHash.slice(0, 10)}…{tx.blockHash.slice(-6)}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 {/* amount + time */}
                 <div className="text-right flex-shrink-0">
-                  <div className={`font-mono text-xs font-semibold ${sent ? 'text-awz-yellow' : 'text-green-400'}`}>
+                  <div className={`font-sans text-xs font-semibold ${sent ? 'text-awz-yellow' : 'text-green-400'}`}>
                     {sent ? '−' : '+'}{formatRizAmountStr(tx.amount)} RIZ
                   </div>
-                  <div className="text-[10px] font-mono text-awz-muted/50 flex items-center gap-1 justify-end mt-0.5">
+                  <div className="text-xs font-sans text-awz-muted/50 flex items-center gap-1 justify-end mt-0.5">
                     <Clock size={9} />
                     {tx.timestamp ? timeAgo(tx.timestamp) : '—'}
                   </div>
@@ -189,15 +193,15 @@ function TxHistory({ address }: { address: string }) {
           <button
             onClick={() => setPage(p => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronLeft size={13} /> Prev
           </button>
-          <span className="text-awz-muted text-xs font-mono">Page {page + 1} of {totalPages}</span>
+          <span className="text-awz-muted text-xs font-sans">Page {page + 1} of {totalPages}</span>
           <button
             onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-mono hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-awz-border text-awz-muted text-xs font-sans hover:border-awz-gold hover:text-awz-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             Next <ChevronRight size={13} />
           </button>
@@ -245,11 +249,11 @@ function AccountInfo({ address }: { address: string }) {
             <div className="flex-1 min-w-0">
               {hasIdentity && identity.rizNameFull && (
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="font-mono font-bold text-awz-gold text-lg leading-tight">
+                  <span className="font-sans font-bold text-awz-gold text-lg leading-tight">
                     {identity.rizNameFull}
                   </span>
                   {identity.verified && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[10px] font-mono font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-sans font-semibold">
                       <ShieldCheck size={9} /> Verified
                     </span>
                   )}
@@ -259,7 +263,7 @@ function AccountInfo({ address }: { address: string }) {
                 <p className="text-awz-text text-sm font-sans mb-1.5">{identity.displayName}</p>
               )}
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono text-[10px] sm:text-xs text-awz-muted truncate" title={address}>
+                <span className="font-sans text-xs sm:text-xs text-awz-muted truncate" title={address}>
                   {address}
                 </span>
                 <CopyBtn text={address} size={13} />
@@ -270,17 +274,17 @@ function AccountInfo({ address }: { address: string }) {
           {/* flags */}
           <div className="flex flex-wrap gap-2 flex-shrink-0">
             {hasIdentity && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-awz-gold/10 border border-awz-gold/20 text-awz-gold text-[10px] font-mono font-semibold uppercase">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-awz-gold/10 border border-awz-gold/20 text-awz-gold text-xs font-sans font-semibold">
                 <TbUserCircle size={11} /> Identity
               </span>
             )}
             {hasDeveloper && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-[10px] font-mono font-semibold uppercase">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-xs font-sans font-semibold">
                 <TbCode size={11} /> Developer
               </span>
             )}
             {tp && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-[10px] font-mono font-semibold uppercase">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-sans font-semibold">
                 <Activity size={11} /> Active
               </span>
             )}
@@ -289,11 +293,11 @@ function AccountInfo({ address }: { address: string }) {
 
         {accountInfo && accountInfo.nonce > 0 && (
           <div className="border-t border-awz-border/50 px-5 py-2.5 flex items-center gap-4 bg-awz-bg/40">
-            <span className="text-[10px] font-mono text-awz-muted/60 uppercase tracking-widest">Nonce</span>
-            <span className="font-mono text-xs text-awz-text">{accountInfo.nonce}</span>
+            <span className="text-xs font-sans text-awz-muted/60">Transactions sent</span>
+            <span className="font-sans text-xs text-awz-text">{accountInfo.nonce}</span>
             <span className="text-awz-border">·</span>
-            <span className="text-[10px] font-mono text-awz-muted/60 uppercase tracking-widest">Transactions sent</span>
-            <span className="font-mono text-xs text-awz-text">{accountInfo.nonce}</span>
+            <span className="text-xs font-sans text-awz-muted/60">Transactions sent</span>
+            <span className="font-sans text-xs text-awz-text">{accountInfo.nonce}</span>
           </div>
         )}
       </Panel>
@@ -309,32 +313,32 @@ function AccountInfo({ address }: { address: string }) {
 
       {/* balance cards */}
       <div>
-        <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-awz-muted/60 mb-3 px-1">Balance</div>
+        <div className="text-xs font-sans text-awz-muted/60 mb-3 px-1">Balance</div>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <BalCard
-            label="Free Balance"
-            hint="Transferable balance available for spending or staking"
+            label="Available"
+            hint="RIZ this wallet can send or stake right now"
             icon={<Wallet size={15} />}
             value={infoLoading ? <span className="animate-pulse text-awz-muted">—</span> : `${fmtRiz(accountInfo?.free ?? 0n)} RIZ`}
             sub="Available to transfer"
           />
           <BalCard
-            label="Reserved"
-            hint="Balance locked by the network for on-chain storage or collateral"
+            label="Locked"
+            hint="RIZ held aside by the network, for example as a deposit"
             icon={<Hash size={15} />}
             value={infoLoading ? <span className="animate-pulse text-awz-muted">—</span> : `${fmtRiz(accountInfo?.reserved ?? 0n)} RIZ`}
             sub="Locked by network"
           />
           <BalCard
             label="Total"
-            hint="Free + Reserved balance combined"
+            hint="Available plus locked"
             icon={<Star size={15} />}
             value={infoLoading ? <span className="animate-pulse text-awz-muted">—</span> : `${fmtRiz(accountInfo?.total ?? 0n)} RIZ`}
             sub="Free + Reserved"
           />
           <BalCard
-            label="Inbox Items"
-            hint="Ad campaigns delivered to this wallet's inbox"
+            label="Apps in Inbox"
+            hint="Apps developers have delivered to this wallet"
             icon={<Mail size={15} />}
             value={inboxCount !== undefined ? String(inboxCount) : '—'}
             sub="Unread campaigns"
@@ -354,10 +358,10 @@ function AccountInfo({ address }: { address: string }) {
               title="Identity"
               badge={
                 identity.verified
-                  ? <span className="flex items-center gap-1 text-[10px] font-mono text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">
+                  ? <span className="flex items-center gap-1 text-xs font-sans text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">
                       <ShieldCheck size={10} /> Verified
                     </span>
-                  : <span className="flex items-center gap-1 text-[10px] font-mono text-awz-muted/50 bg-awz-bg border border-awz-border/50 px-2 py-0.5 rounded-full">
+                  : <span className="flex items-center gap-1 text-xs font-sans text-awz-muted/50 bg-awz-bg border border-awz-border/50 px-2 py-0.5 rounded-full">
                       <ShieldOff size={10} /> Unverified
                     </span>
               }
@@ -365,7 +369,7 @@ function AccountInfo({ address }: { address: string }) {
             <div className="grid grid-cols-1 sm:grid-cols-2">
               <DataRow mono={false} label=".riz Name" hint="Unique human-readable name on Awarizon">
                 {identity.rizNameFull
-                  ? <span className="font-mono text-awz-gold">{identity.rizNameFull}</span>
+                  ? <span className="font-sans text-awz-gold">{identity.rizNameFull}</span>
                   : <span className="text-awz-muted/50">—</span>
                 }
               </DataRow>
@@ -385,7 +389,7 @@ function AccountInfo({ address }: { address: string }) {
             <div className="grid grid-cols-1 sm:grid-cols-2">
               <DataRow mono={false} label="Website">
                 {identity.website
-                  ? <span className="flex items-center gap-1.5 font-mono text-awz-gold"><Globe size={12} />{identity.website}</span>
+                  ? <span className="flex items-center gap-1.5 font-sans text-awz-gold"><Globe size={12} />{identity.website}</span>
                   : <span className="text-awz-muted/50">—</span>
                 }
               </DataRow>
@@ -399,13 +403,13 @@ function AccountInfo({ address }: { address: string }) {
             <Divider />
             <div className="grid grid-cols-1 sm:grid-cols-2">
               <DataRow mono={false} label="Reputation Score">
-                <span className="flex items-center gap-1.5 font-mono font-bold text-awz-gold">
+                <span className="flex items-center gap-1.5 font-sans font-bold text-awz-gold">
                   <Star size={13} /> {identity.reputationScore ?? 0}
                 </span>
               </DataRow>
               <DataRow mono={false} label="Avatar">
                 {identity.avatarUri
-                  ? <span className="font-mono text-xs text-awz-muted truncate max-w-xs">{identity.avatarUri}</span>
+                  ? <span className="font-sans text-xs text-awz-muted truncate max-w-xs">{identity.avatarUri}</span>
                   : <span className="text-awz-muted/50">—</span>
                 }
               </DataRow>
@@ -433,14 +437,14 @@ function AccountInfo({ address }: { address: string }) {
               title="Developer Profile"
               badge={
                 dp.status === 'Verified'
-                  ? <span className="flex items-center gap-1 text-[10px] font-mono text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">
+                  ? <span className="flex items-center gap-1 text-xs font-sans text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">
                       <ShieldCheck size={10} /> Verified
                     </span>
                   : dp.status === 'Suspended'
-                  ? <span className="flex items-center gap-1 text-[10px] font-mono text-awz-red bg-awz-red/10 border border-awz-red/20 px-2 py-0.5 rounded-full">
+                  ? <span className="flex items-center gap-1 text-xs font-sans text-awz-red bg-awz-red/10 border border-awz-red/20 px-2 py-0.5 rounded-full">
                       <ShieldOff size={10} /> Suspended
                     </span>
-                  : <span className="flex items-center gap-1 text-[10px] font-mono text-awz-muted/50 bg-awz-bg border border-awz-border/50 px-2 py-0.5 rounded-full">
+                  : <span className="flex items-center gap-1 text-xs font-sans text-awz-muted/50 bg-awz-bg border border-awz-border/50 px-2 py-0.5 rounded-full">
                       <ShieldOff size={10} /> Unverified
                     </span>
               }
@@ -460,12 +464,12 @@ function AccountInfo({ address }: { address: string }) {
               <>
                 <Divider />
                 <div className="px-5 py-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/60 mb-3">
+                  <div className="text-xs font-sans text-awz-muted/60 mb-3">
                     Campaigns ({devCampaigns.length})
                   </div>
                   <div className="flex flex-col gap-1.5">
                     {devCampaigns.map((cid, i) => (
-                      <Link key={i} to={`/campaigns/${cid}`} className="font-mono text-xs text-awz-gold hover:underline break-all">
+                      <Link key={i} to={`/campaigns/${cid}`} className="font-sans text-xs text-awz-gold hover:underline break-all">
                         {cid}
                       </Link>
                     ))}
@@ -478,12 +482,12 @@ function AccountInfo({ address }: { address: string }) {
               <>
                 <Divider />
                 <div className="px-5 py-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/60 mb-3">
+                  <div className="text-xs font-sans text-awz-muted/60 mb-3">
                     Manifests ({devManifests.length})
                   </div>
                   <div className="flex flex-col gap-1.5">
                     {devManifests.map((mhash, i) => (
-                      <span key={i} className="font-mono text-xs text-awz-muted break-all">{mhash}</span>
+                      <span key={i} className="font-sans text-xs text-awz-muted break-all">{mhash}</span>
                     ))}
                   </div>
                 </div>
@@ -500,26 +504,26 @@ function AccountInfo({ address }: { address: string }) {
             icon={<Activity size={15} />}
             title="Activity Profile"
             badge={
-              <span className="text-[10px] font-mono text-awz-muted/50 bg-awz-bg px-2 py-0.5 rounded-full border border-awz-border/50">
+              <span className="text-xs font-sans text-awz-muted/50 bg-awz-bg px-2 py-0.5 rounded-full border border-awz-border/50">
                 Ad targeting data
               </span>
             }
           />
           <div className="grid grid-cols-1 sm:grid-cols-3">
             <DataRow mono={false} label="Wallet Age" hint="How long this wallet has been active on Awarizon">
-              <span className="flex items-center gap-1.5 font-mono">
+              <span className="flex items-center gap-1.5 font-sans">
                 <Clock size={13} className="text-awz-muted/50" />
                 {tp.wallet_age_days ?? 0} day{(tp.wallet_age_days ?? 0) !== 1 ? 's' : ''}
               </span>
             </DataRow>
-            <DataRow mono={false} label="Activity Count" hint="Total on-chain transactions submitted">
-              <span className="flex items-center gap-1.5 font-mono font-bold text-awz-text">
+            <DataRow mono={false} label="Transactions Sent" hint="How many transactions this wallet has sent">
+              <span className="flex items-center gap-1.5 font-sans font-bold text-awz-text">
                 <Activity size={13} className="text-awz-gold/70" />
                 {(tp.activity_count ?? 0).toLocaleString()}
               </span>
             </DataRow>
             <DataRow mono={false} label="Region">
-              <span className="flex items-center gap-1.5 font-mono">
+              <span className="flex items-center gap-1.5 font-sans">
                 <MapPin size={13} className="text-awz-muted/50" />
                 {(tp.region_code ?? 0) > 0 ? `Region ${tp.region_code}` : <span className="text-awz-muted/50">Not set</span>}
               </span>
@@ -529,7 +533,7 @@ function AccountInfo({ address }: { address: string }) {
             <>
               <Divider />
               <div className="px-5 py-4">
-                <div className="text-[10px] font-mono uppercase tracking-widest text-awz-muted/60 mb-3">Interest Categories</div>
+                <div className="text-xs font-sans text-awz-muted/60 mb-3">Interest Categories</div>
                 <div className="flex flex-wrap gap-2">
                   {(tp.category_history ?? []).map((cat, i) => <CatBadge key={i} label={String(cat)} />)}
                 </div>
@@ -560,7 +564,7 @@ export function Account() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4">
         <TbUserCircle size={48} className="text-awz-muted/20" />
-        <p className="text-awz-text font-mono text-sm">No address provided</p>
+        <p className="text-awz-text font-sans text-sm">No address provided</p>
         <p className="text-awz-muted text-xs text-center max-w-sm">
           Use the search bar at the top to look up a wallet address or .riz name.
         </p>

@@ -5,7 +5,7 @@ interface BlockNumberProps {
 
 export function BlockNumber({ value, className = '' }: BlockNumberProps) {
   return (
-    <span className={`font-mono text-awz-text tabular-nums ${className}`}>
+    <span className={`font-sans text-awz-text tabular-nums ${className}`}>
       #{value.toLocaleString()}
     </span>
   )

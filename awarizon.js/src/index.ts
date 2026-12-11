@@ -7,6 +7,16 @@ export { Signer } from './Signer'
 export { AwarizonError, parseChainError, CHAIN_ERRORS } from './errors'
 export type { ErrorCode } from './errors'
 
+// Post-quantum (ML-DSA-65) keys — re-exported from @awarizon/sdk
+export {
+  PqKeypair,
+  createPqSigner,
+  estimatePqFee,
+  verifyPqSignature,
+  verifyPqMessage,
+  isAwarizonAddress,
+} from '@awarizon/sdk'
+
 // Utils
 export {
   parseAmount,

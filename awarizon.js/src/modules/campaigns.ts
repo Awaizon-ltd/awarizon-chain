@@ -4,6 +4,9 @@ import {
   getCampaign, getActiveCampaignCount, getCampaignDeliveryStatus,
   buildCreateCampaign, buildTerminateCampaign, buildDeliverToInbox,
   buildTriggerCampaignDelivery,
+  buildSetAttester, buildFundCampaignRewards, buildAttestEngagement,
+  buildRequestSponsorship,
+  MIN_SESSION_SECONDS, MIN_INTERACTIONS,
   generateCampaignId,
   type AppCategory, type TargetingCriteria,
 } from '@awarizon/sdk'
@@ -176,22 +179,68 @@ export class CampaignsModule {
   async deliver(params: {
     campaignId: string
     wallet: string
-    recordId: string
   }): Promise<TxResult> {
     if (!this.pair) throw AwarizonError.notSigned()
     const wallet = await resolveAddress(params.wallet, this.api)
     const extrinsic = buildDeliverToInbox(
-      this.api, wallet, params.campaignId, params.recordId
+      this.api, wallet, params.campaignId
     )
     return submitAndWait(extrinsic, this.pair, this.api)
   }
 
-  // Trigger OCW-based campaign delivery. The developer signs ONCE — the
-  // chain automatically delivers to every wallet matching the campaign's
-  // targeting criteria over the following blocks.
+  // Protocol-run campaign delivery. The developer signs ONCE; the chain
+  // reserves the delivery fee escrow and delivers to every matching wallet
+  // over the following blocks. Unused escrow is refunded when it ends.
   async triggerDelivery(campaignId: string): Promise<TxResult> {
     if (!this.pair) throw AwarizonError.notSigned()
     const extrinsic = buildTriggerCampaignDelivery(this.api, campaignId)
     return submitAndWait(extrinsic, this.pair, this.api)
   }
+
+  // Authorize your app backend's key to attest engagements for all your
+  // campaigns (null revokes). Sign with the developer account.
+  async setAttester(attester: string | null): Promise<TxResult> {
+    if (!this.pair) throw AwarizonError.notSigned()
+    const target = attester ? await resolveAddress(attester, this.api) : null
+    return submitAndWait(buildSetAttester(this.api, target), this.pair, this.api)
+  }
+
+  // Reserve RIZ as this campaign's engagement reward budget. Rewards are paid
+  // from it when users claim; the unallocated part is refunded when it ends.
+  async fundRewards(campaignId: string, amount: AmountInput): Promise<TxResult> {
+    if (!this.pair) throw AwarizonError.notSigned()
+    const extrinsic = buildFundCampaignRewards(this.api, campaignId, parseAmount(amount))
+    return submitAndWait(extrinsic, this.pair, this.api)
+  }
+
+  // Ask governance for reward assistance from the engagement pool. Once
+  // granted, rewards are paid from the grant before your own budget.
+  async requestSponsorship(campaignId: string, amount: AmountInput): Promise<TxResult> {
+    if (!this.pair) throw AwarizonError.notSigned()
+    const extrinsic = buildRequestSponsorship(this.api, campaignId, parseAmount(amount))
+    return submitAndWait(extrinsic, this.pair, this.api)
+  }
+
+  // SERVER-SIDE: attest that a user genuinely engaged with your app. Sign with
+  // the developer account or the attester set via setAttester(). Only call
+  // this after your backend has verified the engagement itself: each
+  // attestation spends one reward from your campaign's budget.
+  async attestEngagement(params: {
+    wallet: string
+    recordId: string
+    sessionSeconds?: number
+    interactions?: number
+  }): Promise<TxResult> {
+    if (!this.pair) throw AwarizonError.notSigned()
+    const wallet = await resolveAddress(params.wallet, this.api)
+    const extrinsic = buildAttestEngagement(
+      this.api,
+      wallet,
+      params.recordId,
+      Math.max(params.sessionSeconds ?? MIN_SESSION_SECONDS, MIN_SESSION_SECONDS),
+      Math.max(params.interactions ?? MIN_INTERACTIONS, MIN_INTERACTIONS),
+    )
+    return submitAndWait(extrinsic, this.pair, this.api)
+  }
+
 }
